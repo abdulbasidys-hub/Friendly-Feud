@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function member(spaceId) { return request.auth != null && request.auth.uid in get(/databases/$(database)/documents/spaces/$(spaceId)).data.members; }
+    match /spaces/{spaceId} {
+      allow read: if member(spaceId);
+      match /{collection}/{document} {
+        allow read: if member(spaceId) && collection in ['matches', 'results', 'messages', 'questions', 'reveals'];
+      }
+      match /questions/{questionId}/replies/{replyId} { allow read: if member(spaceId); }
+    }
+    match /{document=**} { allow write: if false; }
+  }
+}

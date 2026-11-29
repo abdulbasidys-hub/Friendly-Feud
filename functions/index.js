@@ -1,0 +1,21 @@
+import { initializeApp, getApps } from 'firebase-admin/app';
+import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { onCall } from 'firebase-functions/v2/https';
+import { createActions } from './actions.js';
+if (!getApps().length) initializeApp();
+const actions = createActions(getFirestore(), () => FieldValue.serverTimestamp());
+export const readPrivateGame = onCall({region:'us-central1', maxInstances:5}, actions.readPrivateGame);
+export const updateProfile = onCall({region:'us-central1', maxInstances:5}, actions.updateProfile);
+export const updateDisplayName = onCall({region:'us-central1', maxInstances:5}, actions.updateDisplayName);
+export const startMatch = onCall({region:'us-central1', maxInstances:5}, actions.startMatch);
+export const makeMove = onCall({region:'us-central1', maxInstances:5}, actions.makeMove);
+export const respondEndMatch = onCall({region:'us-central1', maxInstances:5}, actions.respondEndMatch);
+export const endMatch = onCall({region:'us-central1', maxInstances:5}, actions.endMatch);
+export const sendMessage = onCall({region:'us-central1', maxInstances:5}, actions.sendMessage);
+export const askQuestion = onCall({region:'us-central1', maxInstances:5}, actions.askQuestion);
+export const submitAnswer = onCall({region:'us-central1', maxInstances:5}, actions.submitAnswer);
+export const skipQuestion = onCall({region:'us-central1', maxInstances:5}, actions.skipQuestion);
+export const replyQuestion = onCall({region:'us-central1', maxInstances:5}, actions.replyQuestion);
+
+export const requestScoreReset = onCall({region:'us-central1', maxInstances:5}, actions.requestScoreReset);
+export const respondScoreReset = onCall({region:'us-central1', maxInstances:5}, actions.respondScoreReset);

@@ -1,0 +1,10 @@
+node_modules
+functions/node_modules
+dist
+*firebase-adminsdk*.json
+*service-account*.json
+.env*
+*-debug.log
+.git
+operator-config.json
+audit-runtime.json

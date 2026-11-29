@@ -1,0 +1,6 @@
+{
+  "mode": "Built-in imagegen edit",
+  "input": "D.png",
+  "output": "public/avatars/player-two-enhanced.png",
+  "prompt": "Edit target: the supplied D.png, an illustrated profile picture. Enhance its resolution, clean compression artifacts, restore crisp consistent line work and smooth cel-shaded colors, and subtly improve clarity and contrast for a profile avatar. Preserve the exact same illustrated woman, facial identity and proportions, brown skin tone, purple eyes, updo hairstyle, hoop earrings, black top, expression, head tilt, composition and original background. Keep the original art style. Square crop, high quality 1024x1024. Do not redesign or add text, borders or new features. Save the enhanced image as a project-ready PNG."
+}

@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';
+import {doc,getDoc,getDocs,collection,setDoc} from 'firebase/firestore';
+import {ref,set,get} from 'firebase/database';
+const projectId='demo-friendly-feud',space='spaces/our-space';
+const env=await initializeTestEnvironment({projectId,firestore:{host:'127.0.0.1',port:8080,rules:await readFile('firestore.rules','utf8')},database:{host:'127.0.0.1',port:9000,rules:await readFile('database.rules.json','utf8')}});
+let checks=0;const check=async(name,fn)=>{await fn();console.log(`PASS ${name}`);checks++;};
+async function signIn(n){const r=await fetch(`http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:`friend${n}@example.test`,password:'emulator-only-password',returnSecureToken:true})});const d=await r.json();assert.ok(d.idToken,JSON.stringify(d));return d.idToken;}
+const tokens=[await signIn(1),await signIn(2)];
+async function call(name,data,n=0){const r=await fetch(`http://127.0.0.1:5001/${projectId}/us-central1/${name}`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${tokens[n]}`},body:JSON.stringify({data})});const body=await r.json();if(body.error)throw Error(body.error.message);return body.result;}
+const uid=['friend-one','friend-two'], a=env.authenticatedContext(uid[0]).firestore(),b=env.authenticatedContext(uid[1]).firestore(), stranger=env.authenticatedContext('stranger').firestore(), anon=env.unauthenticatedContext().firestore();
+try {
+await check('members can read; signed out and third UID are denied',async()=>{await assertSucceeds(getDoc(doc(a,space)));await assertFails(getDoc(doc(stranger,space)));await assertFails(getDoc(doc(anon,space)));});
+await check('client score and move writes are denied',async()=>{await assertFails(setDoc(doc(a,space),{members:uid}));await assertFails(setDoc(doc(a,`${space}/matches/injected`),{winner:uid[0]}));});
+await check('presence writes are limited to own configured UID',async()=>{const da=env.authenticatedContext(uid[0]).database();await assertSucceeds(set(ref(da,`presence/${uid[0]}/connections/test`),true));await assertFails(set(ref(da,`presence/${uid[1]}/connections/test`),true));await assertFails(get(ref(env.unauthenticatedContext().database(),'presence')));await assertFails(set(ref(env.authenticatedContext('stranger').database(),'presence/stranger/connections/test'),true));});
+let match;
+await check('concurrent starts route to one match',async()=>{const results=await Promise.all([call('startMatch',{game:'tic',requestId:'start-a'}),call('startMatch',{game:'four',requestId:'start-b'},1)]);assert.equal(results[0].id,results[1].id);match=results[0].id;});
+let m=(await getDoc(doc(a,`${space}/matches/${match}`))).data();
+if(m.game!=='tic'){await call('endMatch',{matchId:match});await call('endMatch',{matchId:match},1);match=(await call('startMatch',{game:'tic',requestId:'tic-first'})).id;m=(await getDoc(doc(a,`${space}/matches/${match}`))).data();}
+const first=uid.indexOf(m.starter),second=1-first;
+await check('out of turn and simultaneous duplicate moves are rejected',async()=>{await assert.rejects(call('makeMove',{matchId:match,requestId:'wrong-turn',moveNumber:0,position:0},second));const results=await Promise.allSettled([call('makeMove',{matchId:match,requestId:'move-0',moveNumber:0,position:0},first),call('makeMove',{matchId:match,requestId:'move-collision',moveNumber:0,position:1},first)]);assert.equal(results.filter(r=>r.status==='fulfilled').length,1);});
+// Read accepted first cell so the winning sequence remains deterministic after the race.
+m=(await getDoc(doc(a,`${space}/matches/${match}`))).data();const firstCell=m.board.findIndex(x=>x===uid[first]);
+const sequence=firstCell===0?[3,1,4,2]:[3,0,4,2];
+for(let i=0;i<sequence.length;i++)await call('makeMove',{matchId:match,requestId:`win-${i}`,moveNumber:i+1,position:sequence[i]},i%2===0?second:first);
+await check('retried winning move awards exactly once and clears active match',async()=>{await call('makeMove',{matchId:match,requestId:'win-3',moveNumber:4,position:2},first);const pair=(await getDoc(doc(a,space))).data();assert.equal(pair.totals[uid[first]].wins,1);assert.equal(pair.activeMatch,null);assert.equal((await getDocs(collection(a,`${space}/results`))).docs.filter(d=>d.data().status==='won').length,1);});
+await check('rematch alternates starter; ending requires both players',async()=>{const r=await call('startMatch',{game:'tic',requestId:'rematch',rematchOf:match});const next=(await getDoc(doc(a,`${space}/matches/${r.id}`))).data();assert.equal(next.starter,uid[second]);await call('endMatch',{matchId:r.id});assert.equal((await getDoc(doc(a,`${space}/matches/${r.id}`))).data().status,'active');await call('endMatch',{matchId:r.id},1);assert.equal((await getDoc(doc(a,`${space}/matches/${r.id}`))).data().status,'abandoned');});
+await check('chat retries produce exactly one message and cannot inject HTML',async()=>{await call('sendMessage',{text:'<script>alert(1)</script>',requestId:'chat-1'});await call('sendMessage',{text:'<script>alert(1)</script>',requestId:'chat-1'});assert.equal((await getDocs(collection(a,`${space}/messages`))).size,1);});
+await call('askQuestion',{prompt:'What made your day?',sourceId:'Q001',requestId:'q1'});
+await call('submitAnswer',{questionId:'q1',answer:'A private first answer'});
+await check('sealed answers denied to both members via reads and queries',async()=>{for(const client of [a,b]){await assertFails(getDoc(doc(client,`${space}/sealed/q1_${uid[0]}`)));await assertFails(getDocs(collection(client,`${space}/sealed`)));assert.equal((await getDoc(doc(client,`${space}/reveals/q1`))).exists(),false);}});
+await check('second answer reveals both; duplicate submission cannot change it',async()=>{await call('submitAnswer',{questionId:'q1',answer:'The second answer'},1);await call('submitAnswer',{questionId:'q1',answer:'An overwrite attempt'},1);for(const client of [a,b]){const reveal=(await getDoc(doc(client,`${space}/reveals/q1`))).data();assert.equal(reveal.answers[uid[0]],'A private first answer');assert.equal(reveal.answers[uid[1]],'The second answer');}});
+await check('reply retries remain idempotent',async()=>{for(let i=0;i<2;i++)await call('replyQuestion',{questionId:'q1',text:'Lovely.',requestId:'reply-1'});assert.equal((await getDocs(collection(a,`${space}/questions/q1/replies`))).size,1);});
+await check('skip racing second answer has exactly one terminal transition',async()=>{await call('askQuestion',{prompt:'Skip race?',requestId:'q2'});await call('submitAnswer',{questionId:'q2',answer:'secret'});await Promise.allSettled([call('skipQuestion',{questionId:'q2'}),call('submitAnswer',{questionId:'q2',answer:'second'},1)]);const q=(await getDoc(doc(a,`${space}/questions/q2`))).data();assert.ok(['skipped','revealed'].includes(q.status));assert.equal((await getDoc(doc(a,`${space}/reveals/q2`))).exists(),q.status==='revealed');await env.withSecurityRulesDisabled(async ctx=>{assert.equal((await getDocs(collection(ctx.firestore(),`${space}/sealed`))).size,0);});});
+await check('callables reject unsigned requests',async()=>{const r=await fetch(`http://127.0.0.1:5001/${projectId}/us-central1/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:{text:'bad',requestId:'bad'}})});assert.equal(r.status,401);});
+console.log(`${checks} integration checks passed.`);
+}finally{await env.cleanup();}

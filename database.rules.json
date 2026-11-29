@@ -1,0 +1,1 @@
+{"rules":{".read":false,".write":false,"presence":{".read":"auth != null && root.child('config/members').child(auth.uid).val() === true","$uid":{"connections":{"$connection":{".write":"auth != null && auth.uid === $uid && root.child('config/members').child(auth.uid).val() === true",".validate":"newData.val() === true"}}}}}}

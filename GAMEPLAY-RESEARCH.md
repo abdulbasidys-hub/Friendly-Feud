@@ -1,0 +1,13 @@
+# Gameplay references
+
+Reviewed for the November 2026 gameplay revision. These describe interaction and rules; this app uses its own SVG graphics and physics. It is not a GamePigeon replica and does not use its assets.
+
+- [Official GamePigeon listing](https://apps.apple.com/us/app/gamepigeon/id1124197642): identifies the comparable game collection.
+- [Darts guide](https://allthings.how/how-to-play-darts-on-imessage/) and [darts demonstration](https://www.youtube.com/watch?v=Iejuyod4SiM): upward finger flick, three darts per visit, 101/201/301, exact-zero countdown. Implemented as pointer down/drag/release, with server-derived impact from direction, lift, and speed. Double-out is an optional setting; guides differ on the finish rule, so it is not forced for new games.
+- [Archery demonstration](https://www.youtube.com/watch?v=JKEzXHw2cbE) and [game overview](https://evergreen.greenhill.org/lets-play-gamepigeon/): draw/release, wind compensation, three arrows per player per round, three rounds, first to two round wins. Tied rounds award neither player; tied round totals after three rounds produce a draw here.
+- [Word Hunt timing](https://www.puzzlepage.app/word-hunt-solver) and [length scoring](https://www.thewordfinder.com/word-hunt-solver/): 80 seconds, neighboring tiles including diagonals, no repeated tile in a word; 100/400/800/1400/1800/2200 points for lengths 3 through 8, then +400 per letter. Each player starts an independent timer so asynchronous play remains possible. Both may find the same word. Boards are newly shuffled from balanced letter dice rather than a small preset list. The exact GamePigeon dictionary is not public; this app uses `an-array-of-english-words`.
+- [Pool controls overview](https://sekin.in/how-to-play-8-ball-pool-on-imessage-with-your-friends/): aim, pull back for power, release, solids/stripes and legal 8-ball finish. Here pointer drag supplements angle/power controls. The existing server simulation resolves collisions, pockets, scratches, ball in hand, and early-eight loss. It does not simulate spin or jump shots.
+
+Other rule checks: four-in-a-row uses gravity and horizontal, vertical, and both diagonal connections; dots awards the player completing the fourth side and gives an extra turn; RPS reveals only once both choices arrive; Word Game uses duplicate-aware letter accounting and six attempts; 20 Questions uses one secret keeper and twenty questions/guesses; Scramble compares both sealed answers against the same word across five rounds.
+
+All game actions remain authoritative on the server. Display animations and immediate previews cannot award points or change another player's hidden choice.
