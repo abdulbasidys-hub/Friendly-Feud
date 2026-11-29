@@ -44,7 +44,7 @@ app.get('/api/events',(req,res)=>{
   const touch=()=>{if(serverless)connection.set({uid:req.uid,seenAt:FieldValue.serverTimestamp()}).catch(()=>{});};touch();
   const heartbeat=setInterval(()=>{res.write(': heartbeat\n\n');touch();},15000);
   const reconnect=serverless?setTimeout(()=>res.end(),45000):null;
-  req.on('close',()=>{clearInterval(heartbeat);clearTimeout(reconnect);clients.delete(id);if(serverless)connection.delete().catch(()=>{});broadcastPresence();});
+  res.on('close',()=>{clearInterval(heartbeat);clearTimeout(reconnect);clients.delete(id);if(serverless)connection.delete().catch(()=>{});broadcastPresence();});
 });
 if(serverless)root.collection('connections').onSnapshot(snapshot=>{remoteConnections=snapshot.docs.map(doc=>doc.data());for(const doc of snapshot.docs)if(Date.now()-(doc.data().seenAt?.toMillis?.()||Date.now())>120000)doc.ref.delete().catch(()=>{});broadcastPresence();},()=>{});
 live=createLiveState({db,root,space,serialize,broadcast:(event,value)=>{for(const c of clients.values())emit(c.res,event,value);}});

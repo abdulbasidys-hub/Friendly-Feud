@@ -91,6 +91,14 @@
 - All 79 unit/component tests, 12 existing local-server integration checks, five Vercel-mode integration checks, and the production build passed.
 - Live Vercel credentials/configuration and production API availability must be verified after Vercel account access is granted; no service-account or player secrets were committed.
 
+## Post-login Vercel data loading
+
+- Live login succeeded and issued a valid session cookie, but authenticated root/message reads returned 403. Vercel's pre-parsed rewrite parameter named `path` conflicted with the application's `path` query argument.
+- The API wrapper now discards the platform-injected query object and lets Express parse the canonical URL. The rewrite route parameter is named `endpoint`, preventing future collisions.
+- The hosted-mode fixture now reproduces Vercel's injected query object; it failed with the same 403 before the fix and passes root reads, gameplay, and chat afterward.
+- SSE cleanup now follows response closure rather than request-body completion. The fixture emits an early request-close event and verifies later game-state changes still arrive on the stream.
+- Post-login loading errors show a Retry screen instead of trapping the player on a loading page. No Vercel account access is needed for this update; the GitHub integration deploys it.
+
 ## Not verified
 
 - Visual browser review, mobile keyboard layout, and desktop keyboard play: the Computer Use tool stopped because it could not reliably identify the active browser URL.

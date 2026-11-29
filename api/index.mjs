@@ -2,6 +2,9 @@ let application;
 export default async function handler(req,res){
   const url=new URL(req.url,'http://localhost'),route=req.query?.__route||url.searchParams.get('__route');
   if(route!==null&&route!==undefined){url.searchParams.delete('__route');req.url='/api/'+(Array.isArray(route)?route.join('/'):route)+(url.searchParams.size?'?'+url.searchParams:'');}
+  // Vercel pre-populates req.query with rewrite parameters. Express must parse
+  // the canonical URL instead, so route names cannot overwrite data paths.
+  if(Object.hasOwn(req,'query'))delete req.query;
   try{
     application ||= import('../server/index.mjs').then(module=>module.default);
     const app=await application;
