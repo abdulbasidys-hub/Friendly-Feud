@@ -1,0 +1,14 @@
+node_modules/
+functions/node_modules/
+dist/
+.env*
+*firebase-adminsdk*.json
+*service-account*.json
+player-access.json
+operator-config.json
+*.sqlite*
+*.db
+backups/
+*-debug.log
+tests/
+.git/

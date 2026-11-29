@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {readFile,readdir} from 'node:fs/promises';
+import {randomBytes} from 'node:crypto';
+import {initializeApp} from 'firebase-admin/app';
+import {getFirestore} from 'firebase-admin/firestore';
+process.env.FIRESTORE_EMULATOR_HOST='127.0.0.1:8080';
+const projectId='demo-friendly-feud-vercel',space='spaces/our-space',members=['friend-one','friend-two'],cloud=getFirestore(initializeApp({projectId}));
+await fetch(`http://127.0.0.1:8080/emulator/v1/projects/${projectId}/databases/(default)/documents`,{method:'DELETE'});
+await cloud.doc(space).set({members,profiles:Object.fromEntries(members.map(uid=>[uid,{name:uid}])),activeMatch:null,lastMatch:null,totals:Object.fromEntries(members.map(uid=>[uid,{wins:0,draws:0}]))});
+const account=JSON.parse(await readFile((await readdir('.')).find(name=>name.includes('firebase-adminsdk')&&name.endsWith('.json')),'utf8')),access={sessionSecret:randomBytes(48).toString('base64url'),players:members.map(uid=>({uid,name:uid,code:randomBytes(10).toString('hex')}))};
+const child=spawn(process.execPath,['tests/vercel-fixture.mjs'],{env:{...process.env,GCLOUD_PROJECT:projectId,FRIENDLY_FEUD_SERVERLESS:'true',FIREBASE_SERVICE_ACCOUNT_JSON:JSON.stringify(account),FRIENDLY_FEUD_ACCESS_JSON:JSON.stringify(access)},stdio:['ignore','pipe','pipe']});let output='',checks=0;child.stdout.on('data',value=>output+=value);child.stderr.on('data',value=>output+=value);
+const cookies=[];async function api(route,data,who=0){const url='http://127.0.0.1:3103/api/index?__route='+route,response=await fetch(url,{method:data===undefined?'GET':'POST',headers:{...(cookies[who]?{Cookie:cookies[who]}:{}),'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)}),body=await response.json();if(!response.ok)throw Error(body.error);return {body,cookie:response.headers.get('set-cookie')?.split(';')[0]};}
+const check=async(name,fn)=>{await fn();checks++;console.log('PASS '+name);};
+try{
+  for(let i=0;i<100;i++){try{await api('session');break;}catch(error){if(child.exitCode!==null)throw Error(output);if(i===99)throw Error(output||error.message);await new Promise(resolve=>setTimeout(resolve,100));}}
+  await check('Vercel rewrite serves session JSON and both fixed players can log in',async()=>{assert.equal((await api('session')).body.players.length,2);for(const [index,player]of access.players.entries())cookies[index]=(await api('login',{uid:player.uid,code:player.code},index)).cookie;for(const who of [0,1])assert.equal((await api('session',undefined,who)).body.user.uid,members[who]);});
+  await check('serverless requests use Firestore and preserve query parameters through the API rewrite',async()=>{const health=(await api('health')).body;assert.equal(health.storage,'firestore');const pair=(await api('data&type=doc&path='+space)).body;assert.deepEqual(pair.members,members);});
+  let match;
+  await check('both accounts play a complete game through the Vercel handler',async()=>{match=(await api('call/startMatch',{game:'tic',requestId:'start'})).body.match;for(const [i,position]of [0,3,1,4,2].entries())match=(await api('call/makeMove',{matchId:match.id,moveNumber:i,position,requestId:'move'+i},i%2)).body.match;assert.equal(match.winner,members[0]);assert.equal((await cloud.doc(space).get()).data().totals[members[0]].wins,1);});
+  await check('chat and End/Continue requests work on the hosted adapter',async()=>{await api('call/sendMessage',{text:'Vercel isolated test',requestId:'message'});match=(await api('call/startMatch',{game:'dots',dotsSize:6,requestId:'dots'})).body.match;let proposal=(await api('call/endMatch',{matchId:match.id,requestId:'end1'})).body.match;let response=(await api('call/respondEndMatch',{matchId:match.id,endRequestId:proposal.endRequestId,accept:false,requestId:'continue'},1)).body;assert.deepEqual(response.match.endVotes,[]);proposal=(await api('call/endMatch',{matchId:match.id,requestId:'end2'})).body.match;response=(await api('call/respondEndMatch',{matchId:match.id,endRequestId:proposal.endRequestId,accept:true,requestId:'end-agree'},1)).body;assert.equal(response.match.status,'abandoned');});
+  await check('live events stream through the serverless entrypoint',async()=>{const controller=new AbortController(),response=await fetch('http://127.0.0.1:3103/api/index?__route=events',{headers:{Cookie:cookies[0]},signal:controller.signal});assert.equal(response.headers.get('content-type'),'text/event-stream');const reader=response.body.getReader(),first=await reader.read();assert.ok(new TextDecoder().decode(first.value).includes('event:'));controller.abort();});
+  console.log(`${checks} Vercel integration checks passed`);
+}finally{child.kill();await cloud.terminate();}

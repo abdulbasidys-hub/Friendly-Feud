@@ -24,3 +24,5 @@ player-access.json
 *.sqlite-*
 *.db
 backups/
+
+.vercel/

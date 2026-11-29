@@ -1,8 +1,9 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { initializeApp, cert } from 'firebase-admin/app';
-const file = process.env.GOOGLE_APPLICATION_CREDENTIALS || (await readdir('.')).find(x => x.includes('firebase-adminsdk') && x.endsWith('.json'));
-if (!file) throw new Error('Set GOOGLE_APPLICATION_CREDENTIALS to your private service account file.');
-export const account = JSON.parse(await readFile(file,'utf8'));
+const inline=process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+const file=inline?null:process.env.GOOGLE_APPLICATION_CREDENTIALS||(await readdir('.')).find(x=>x.includes('firebase-adminsdk')&&x.endsWith('.json'));
+if(!inline&&!file)throw Object.assign(Error('Set FIREBASE_SERVICE_ACCOUNT_JSON in the server environment'),{code:'server/not-configured'});
+export const account=JSON.parse(inline||await readFile(file,'utf8'));
 export const project = process.env.GCLOUD_PROJECT || account.project_id;
 export const app = initializeApp({credential:cert(account),projectId:project});
 export async function api(url, method='GET', body) {

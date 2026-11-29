@@ -148,3 +148,21 @@ Installability reference: [MDN PWA installation requirements](https://developer.
 ## App icon
 
 The app mark combines two chat bubbles with the X/O game symbols. Its editable SVG is `public/icons/friendly-feud.svg`; PNG sizes, Apple touch icon and `public/favicon.ico` are generated with `python scripts/build-icons.py` (Pillow required). Browser metadata and the PWA manifest use these assets.
+
+
+## Vercel deployment
+
+`vercel.json` deploys both the Vite frontend and `api/index.mjs`. All `/api/*` paths route to the Node API function. This is required: a static Vite deployment alone cannot serve login, games or chat.
+
+Configure these **server-only** environment variables for Production and Preview in the Friendly Feud Vercel project:
+
+- `FIREBASE_SERVICE_ACCOUNT_JSON`: the complete supplied Firebase service-account JSON
+- `FRIENDLY_FEUD_ACCESS_JSON`: the complete private `player-access.json`, keeping the existing player codes and signing secret
+
+Do not use `VITE_` prefixes for either secret and do not commit their values. Redeploy after setting them. Install/build commands are defined in `vercel.json`, including the server function dependencies.
+
+Vercel uses Firestore directly as its durable authority. It never creates a local SQLite database or generates new player codes in a function's temporary filesystem. Streaming connections reconnect every 45 seconds; online status is shared through server-only Firestore connection records. The separate persistent Node/SQLite hosting mode remains available for a single dedicated server. Avoid using that local SQLite authority against the same space while the hosted Firestore authority is in use; use `FRIENDLY_FEUD_DIRECT_FIRESTORE=true` for local development against the hosted space.
+
+The startup screen reports API/network/configuration failures with a Retry button instead of staying on its loading screen. Missing Vercel secrets produce a safe JSON setup message without leaking secret values.
+
+References: [Vercel Node functions](https://vercel.com/docs/functions/runtimes/node-js), [Vercel routing configuration](https://vercel.com/docs/project-configuration/vercel-json).

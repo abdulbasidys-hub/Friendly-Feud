@@ -3,7 +3,7 @@
 ## Passed
 
 - `npm run build`: React + JavaScript production bundle builds successfully.
-- `npm test`: 78/78 game, physics, prompt-bank, and browser-adapter regression checks.
+- `npm test`: 79/79 game, physics, prompt-bank, and browser-adapter regression checks.
 - `npm run test:integration`: 31/31 checks using Firestore Emulator and the direct Firestore path.
 - `npm run test:local`: 12/12 two-account HTTP checks using the production SQLite path with Firestore Emulator as the backup mirror. Restart recovery, concurrent RPS choices, secret privacy, dots, flick darts, chat/sealed answers/replies, and eventual backup passed.
 - Firebase Admin SDK accessed the real project and initialized `spaces/our-space`.
@@ -81,6 +81,15 @@
 - The session signing secret was rotated. Public session checks return signed out, protected reads return 401, and client tests verify expired live sessions close their stream and return to login while clearing app drafts. Unrelated local storage is retained.
 - PWA manifest/icons/offline page/service worker are served successfully. Worker tests verify API/auth/stream traffic is never cached and offline navigation returns only the connection screen. Static service-worker responses use no-cache to allow updates.
 - Production bundle built. 78 unit/component tests and 12 isolated local HTTP checks passed. Browser/device installation and a remote HTTPS deployment remain unverified.
+
+## Vercel startup and hosted API repair
+
+- Confirmed the deployed frontend returned HTTP 200 while `/api/session` and `/api/health` returned 404. The previous startup catch recorded an error but left the user state undefined, causing a permanent loading screen.
+- Startup now subscribes before restoring the session, renders a visible connection error, and retries restoration. A missing/non-JSON API response can recover to the two-player login after the backend is available.
+- Added a Vercel Node API entrypoint and rewrites for all API paths. Credentials and player access settings load from server-only environment variables. The Vercel backend uses Firestore directly and never creates ephemeral SQLite/player-access files.
+- Hosted-mode integration tests passed login for both players, rewritten query parameters, a full game with scoring, chat, End/Continue, and a live event stream. Stream requests reconnect within the configured function duration and share connection presence through server-only Firestore records.
+- All 79 unit/component tests, 12 existing local-server integration checks, five Vercel-mode integration checks, and the production build passed.
+- Live Vercel credentials/configuration and production API availability must be verified after Vercel account access is granted; no service-account or player secrets were committed.
 
 ## Not verified
 
