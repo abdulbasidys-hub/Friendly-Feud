@@ -104,4 +104,11 @@ body[data-game-room="open"]{overflow:hidden;overscroll-behavior:none}
 body[data-game-keyboard="open"] .room-chat .composer:focus-within,
 body[data-game-keyboard="open"] .twenty-compose:focus-within>div:last-child{position:relative;z-index:45;transform:translateY(calc(-1 * var(--keyboard-lift,0px)));background:#fff;box-shadow:0 -5px 24px #20362620;border:1px solid #d3dfce;border-radius:10px}
 body[data-game-keyboard="open"] .room-chat .composer:focus-within{padding:3px 6px}
+.loading-mark{width:78px;height:78px;position:relative;display:grid;place-items:center}
+.loading-orbit{width:72px;height:72px;position:relative;animation:logo-orbit 2.6s linear infinite}
+.loading-symbol{position:absolute;top:20px;width:32px;height:32px;display:grid;place-items:center;animation:logo-counter-orbit 2.6s linear infinite}
+.loading-symbol.cross{left:0;color:#ba8159}.loading-symbol.circle{right:0;color:#639575}.loading-symbol svg{width:29px;height:29px}
+.loading-mark.paused .loading-orbit,.loading-mark.paused .loading-symbol{animation-play-state:paused}
+@keyframes logo-orbit{to{transform:rotate(360deg)}}@keyframes logo-counter-orbit{to{transform:rotate(-360deg)}}
+@media(prefers-reduced-motion:reduce){.loading-orbit,.loading-symbol{animation:none}}
 .install-app{background:#e7f0e1;color:#3e633f;border:1px solid #ccd9c4;border-radius:9px;padding:8px 12px;font-size:12px;margin-left:auto;margin-right:10px;white-space:nowrap}.reset-score-button{margin:15px 0}.sidebar-note,.space-tag,.art-note,.home-footer{display:none}.login-page header .private-label{display:none}

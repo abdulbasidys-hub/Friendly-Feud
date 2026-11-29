@@ -31,7 +31,7 @@ export function newGame(game,starter,members,options={}){
   if(game==='archery')return {state:{round:1,roundWins:points(members),roundPoints:points(members),lastRound:null,shots:Object.fromEntries(members.map(uid=>[uid,[]])),points:points(members),wind:{x:(randomInt(21)-10)/100,y:(randomInt(21)-10)/100}}};
   if(game==='darts')return {state:{remaining:Object.fromEntries(members.map(uid=>[uid,301])),mode:301,doubleOut:false,visitStart:301,darts:0,lastShots:[],lastVisit:null}};
   if(game==='pool')return {state:{balls:rack(),groups:Object.fromEntries(members.map(uid=>[uid,null])),potted:[],ballInHand:null,lastShot:null}};
-  if(game==='hunt')return {state:{letters:huntLetters(),mode:'timed',started:{},finished:[],found:[],points:points(members),turns:points(members)}};
+  if(game==='hunt'){prepareGames();return {state:{letters:huntLetters(),mode:'timed',started:{},finished:[],found:[],points:points(members),turns:points(members)}};}
   throw Error('Unknown game.');
 }
 export function dartScore(x,y){const r=Math.hypot(x,y);if(r>1)return {score:0,double:false};if(r<=.045)return {score:50,double:true};if(r<=.1)return {score:25,double:false};const numbers=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5],angle=(Math.atan2(x,-y)+Math.PI*2+Math.PI/20)%(Math.PI*2),number=numbers[Math.floor(angle/(Math.PI*2)*20)];return {score:number*(r>=.91?2:r>=.54&&r<=.62?3:1),double:r>=.91};}

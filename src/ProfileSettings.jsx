@@ -1,7 +1,7 @@
 import React,{useState} from 'react';
 import {ChevronLeft,Check,Volume2,VolumeX} from 'lucide-react';
 import {PLAYER_COLORS,defaultColor,colorInk,playerPhoto} from './profile';
-export function Avatar({uid,name='',color,small=false}){const photo=playerPhoto(uid);return <span className={`avatar ${small?'small':''}`} style={{borderColor:color||defaultColor(uid),background:color||defaultColor(uid),color:colorInk(color||defaultColor(uid))}}>{photo?<img src={photo} alt=""/>:name.slice(0,1).toUpperCase()}</span>;}
+export function Avatar({uid,name='',color,small=false}){const photo=playerPhoto(uid);return <span className={`avatar ${small?'small':''}`} style={{borderColor:color||defaultColor(uid),background:color||defaultColor(uid),color:colorInk(color||defaultColor(uid))}}>{photo?<img src={photo} alt="" decoding="async" loading="lazy"/>:name.slice(0,1).toUpperCase()}</span>;}
 export function ProfileSettings({uid,profile,busy,onSave,onBack,error}){
   const [name,setName]=useState(profile.name),[color,setColor]=useState(profile.color||defaultColor(uid)),[soundEnabled,setSound]=useState(profile.soundEnabled!==false),[saved,setSaved]=useState(false);
   async function submit(e){e.preventDefault();setSaved(false);const r=await onSave({name,color,soundEnabled});if(r)setSaved(true);}

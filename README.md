@@ -166,3 +166,7 @@ Vercel uses Firestore directly as its durable authority. It never creates a loca
 The startup screen reports API/network/configuration failures with a Retry button instead of staying on its loading screen. Missing Vercel secrets produce a safe JSON setup message without leaking secret values.
 
 References: [Vercel Node functions](https://vercel.com/docs/functions/runtimes/node-js), [Vercel routing configuration](https://vercel.com/docs/project-configuration/vercel-json).
+
+## Startup and profiles
+
+Session and login responses include the authenticated room snapshot, so the home screen does not wait for another data request. Game room code and the Word Hunt dictionary load only when needed; fonts are served locally with font-display swap. Player One uses the supplied Nightfall photo. Loading uses a subtle orbiting X/O mark with reduced-motion support.

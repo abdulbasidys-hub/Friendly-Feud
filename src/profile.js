@@ -2,4 +2,4 @@ export const PLAYER_COLORS=['#ffbd35','#b36bff','#ff5578','#20c8a4','#38a4ff','#
 export const defaultColor=uid=>uid==='friend-two'?'#b36bff':'#ffbd35';
 export const playerColor=(profiles,uid)=>profiles?.[uid]?.color||defaultColor(uid);
 export function colorInk(hex){const n=parseInt(hex.slice(1),16),brightness=((n>>16)*299+((n>>8)&255)*587+(n&255)*114)/1000;return brightness>155?'#17283c':'#ffffff';}
-export const playerPhoto=uid=>uid==='friend-two'?'/avatars/player-two-enhanced.png':null;
+export const playerPhoto=uid=>uid==='friend-one'?'/avatars/player-one-nightfall.webp':uid==='friend-two'?'/avatars/player-two-enhanced.png':null;

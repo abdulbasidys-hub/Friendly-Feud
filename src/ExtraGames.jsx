@@ -7,7 +7,7 @@ import {ThrowGame} from './ThrowGames';
 import {TwentyQuestions} from './TwentyQuestions';
 
 function useDraft(key){const [value,setValue]=useState(()=>localStorage.getItem(key)||'');function update(next){setValue(next);if(next)localStorage.setItem(key,next);else localStorage.removeItem(key);}return [value,update];}
-export function GameThumbnail({game}){const art={wordguess:'ABC',twenty:'?',rps:'✊',scramble:'Aa',dots:'⠿',darts:'◎',pool:'8',archery:'➶',hunt:'ABC'};return <div className={`extra-thumbnail ${game}`} aria-hidden="true"><span>{art[game]}</span>{game==='hunt'&&<small>FIND YOUR NEXT WORD</small>}</div>;}
+
 function Points({state,members,player,game,color}){return <div className="game-points">{members.map(uid=><div key={uid} style={{borderColor:color(uid)}}><strong>{player(uid)}</strong><span>{game==='darts'?state.remaining[uid]:game==='dots'?state.boxes.filter(owner=>owner===uid).length:state.points?.[uid]??0}<small>{game==='darts'?'remaining':game==='dots'?'boxes':'points'}</small></span></div>)}</div>;}
 export function ExtraGame({match,uid,members,player,name,color=defaultColor,busy,onMove}){
   const info=gameInfo(match.game),state=match.state,disabled=busy||match.status!=='active';

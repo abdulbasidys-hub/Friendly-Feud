@@ -89,7 +89,7 @@
 - Added a Vercel Node API entrypoint and rewrites for all API paths. Credentials and player access settings load from server-only environment variables. The Vercel backend uses Firestore directly and never creates ephemeral SQLite/player-access files.
 - Hosted-mode integration tests passed login for both players, rewritten query parameters, a full game with scoring, chat, End/Continue, and a live event stream. Stream requests reconnect within the configured function duration and share connection presence through server-only Firestore records.
 - All 79 unit/component tests, 12 existing local-server integration checks, five Vercel-mode integration checks, and the production build passed.
-- Live Vercel credentials/configuration and production API availability must be verified after Vercel account access is granted; no service-account or player secrets were committed.
+- Live Vercel API availability was subsequently verified using the configured server-only environment variables; no Vercel account access or committed secrets were required.
 
 ## Post-login Vercel data loading
 
@@ -103,7 +103,14 @@
 
 - Visual browser review, mobile keyboard layout, and desktop keyboard play: the Computer Use tool stopped because it could not reliably identify the active browser URL.
 - Two independent full browser sessions and cross-device sleep/reconnect acceptance: API clients and server connections were tested; full browser sessions were unavailable.
-- A permanent HTTPS server available to two people in different locations: no Node hosting destination has been selected or connected.
+- Full cross-device acceptance on the production HTTPS host: deployment and API behavior are verified, but two physical-device play sessions remain user testing.
 - Firebase Auth/RTDB/Functions production provisioning: superseded by the owner's request for a simple login. The service account could not enable the missing services; the project reported no billing.
 
 Firebase Hosting shows a holding page; the working app is the Node-backed version. Use `http://localhost:3001` for the verified local server until a Node host is configured.
+
+## Startup performance and Nightfall profile
+
+- Session restoration and successful login hydrate the room immediately from the same response. Anonymous responses omit private room/match data. Regression tests verify no second blocking data fetch is required.
+- Removed eager Word Hunt dictionary initialization and split game-room JavaScript from the initial home bundle. Fonts now load from same-origin files with swap rendering, avoiding external stylesheet blocking.
+- Replaced filler loading text with an orbiting X/O mark; removed redundant navigation/header wording. Player One uses the supplied Nightfall image, losslessly encoded as WebP.
+- All 80 unit/component tests, five Vercel-mode integration checks and the production build passed. Browser visual/mobile acceptance remains outstanding.
