@@ -17,3 +17,10 @@ operator-config.json
 .new-ui-check.mjs
 .twenty-ui-check.mjs
 .composer-keyboard-check.mjs
+
+# Private runtime and generated local backups
+player-access.json
+*.sqlite
+*.sqlite-*
+*.db
+backups/

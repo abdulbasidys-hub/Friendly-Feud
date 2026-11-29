@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Friendly Feud</title>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1"><stop stop-color="#34694f"/><stop offset="1" stop-color="#14382e"/></linearGradient>
+    <radialGradient id="glow" cx=".22" cy=".08" r="1"><stop stop-color="#8fbf91" stop-opacity=".24"/><stop offset="1" stop-color="#8fbf91" stop-opacity="0"/></radialGradient>
+    <filter id="shadow" x="-40%" y="-40%" width="180%" height="190%"><feDropShadow dx="0" dy="13" stdDeviation="12" flood-color="#0a261d" flood-opacity=".28"/></filter>
+  </defs>
+  <path fill="url(#background)" d="M0 0h512v512H0z"/>
+  <path fill="url(#glow)" d="M0 0h512v512H0z"/>
+  <g filter="url(#shadow)">
+    <g transform="rotate(-8 196 220)">
+      <path d="M132 128h128a40 40 0 0 1 40 40v95a40 40 0 0 1-40 40h-91l-43 30 7-31a40 40 0 0 1-41-39v-95a40 40 0 0 1 40-40z" fill="#ffe8cf"/>
+      <path d="m151 183 63 63m0-63-63 63" fill="none" stroke="#a96945" stroke-width="21" stroke-linecap="round"/>
+    </g>
+    <g transform="rotate(8 320 302)">
+      <path d="M260 218h120a40 40 0 0 1 40 40v88a40 40 0 0 1-40 40l8 29-44-29h-84a40 40 0 0 1-40-40v-88a40 40 0 0 1 40-40z" fill="#bde5c5"/>
+      <circle cx="320" cy="302" r="34" fill="none" stroke="#34694f" stroke-width="20"/>
+    </g>
+  </g>
+  <path d="M365 124v30m-15-15h30" fill="none" stroke="#f5cd72" stroke-width="9" stroke-linecap="round"/>
+</svg>

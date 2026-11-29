@@ -143,3 +143,8 @@ The production build includes a web manifest, 192/512-pixel app icons, an Apple 
 Host the full Node app over HTTPS for installation on phones. Plain HTTP LAN addresses are not installable secure origins; localhost works for local development. Firebase static Hosting by itself still cannot run this server. Preserve the full private data directory and mount the service account securely on the Node host. Service workers register only in production builds, so Vite development cannot cache old source modules. API requests, auth responses, live streams and private page content are never stored in the service-worker cache. Multiplayer play and chat require a network connection.
 
 Installability reference: [MDN PWA installation requirements](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable).
+
+
+## App icon
+
+The app mark combines two chat bubbles with the X/O game symbols. Its editable SVG is `public/icons/friendly-feud.svg`; PNG sizes, Apple touch icon and `public/favicon.ico` are generated with `python scripts/build-icons.py` (Pillow required). Browser metadata and the PWA manifest use these assets.
