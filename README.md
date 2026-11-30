@@ -187,10 +187,12 @@ For an explicitly authorized global logout, run `node scripts/reset-logins.mjs -
 
 ## Chat layout, previews and game history
 
-Chat uses a fixed header and composer around an independently scrolling transcript, with an X/O watermark. The game chat expands only through the button beside Send; its close button remains in the fixed header. Message groups retain their sent colour but omit sender names. The keyboard moves the composer above the visible keyboard area, hides the bottom navigation until dismissal, and leaves game dimensions frozen. Text inputs use at least 16px fonts to avoid focus zoom.
+Chat uses a fixed header and composer around an independently scrolling transcript, with an X/O watermark. Tapping the latest-message row or the button beside Send expands game chat; its close button remains in the fixed header. Message groups retain their sent colour but omit sender names. The keyboard moves the composer above the visible keyboard area, hides the bottom navigation until dismissal, and leaves game dimensions frozen. Text inputs use at least 16px fonts to avoid focus zoom.
 
 Each message transaction maintains a private room preview containing the latest two messages from each player, independently of how many the other player sends. `node scripts/refresh-chat-preview.mjs` safely initializes this derived preview from existing history after deploying the change. It never resets or rewrites message records.
 
 Games > Game history loads completed matches on demand. Word Game shows saved guesses and correctness; Word Hunt saves both accepted and rejected attempts; new Word Scramble matches retain all five rounds. Older matches can show only the data originally saved (for example, old Scramble matches retained the final round only).
 
 Notification setup now recovers approved device subscriptions after login and reports registration failures. Home offers Enable notifications, while Profile includes a device-specific test notification. Challenges, messages and turn changes create durable push events. The Vercel request lifecycle awaits scheduled work after sending the response, including client disconnects; temporary push-service failures are retried once and recorded privately. Physical device delivery still needs permission and device acceptance; automated tests exercise registration, payload encryption, service-worker handling and mocked delivery, not a real iPhone lock screen.
+
+The visible in-game preview is one full-width row containing only the most recent message. Tapping anywhere on it opens the fixed-header chat dialog. It keeps the message's saved colour and truncates long text to one line. The server retains its existing small preview cache internally.

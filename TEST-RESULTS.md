@@ -161,3 +161,8 @@ Firebase Hosting shows a holding page; the working app is the Node-backed versio
 - Passed all 93 unit/component tests, 11 hosted API integration checks, production build and expanded phone/desktop browser regression checks. Push tests include recipient isolation, valid VAPID authorization, encrypted payload generation, registration recovery, test-device ownership, turn/challenge events and notification-click routing. Actual background delivery on the players' devices remains dependent on granting permission and confirming the device test notification.
 
 - Final visual QA caught a legacy 25px cap on preview bubbles; removed that cap and the old landscape rule hiding previews. Browser assertions now verify all four paragraphs fit inside visible bubbles and the preview container, rather than only counting DOM nodes. Preview entrance animation is disabled to keep this compact area stable. Selective chat resets also clear the derived preview cache.
+
+## Single latest-message game preview
+
+- Replaced the two player columns with one compact latest-message row. The entire row opens expanded chat; the button beside Send remains available. The row retains the message's saved colour and limits long text to one line.
+- All 93 unit/component tests, production build and browser checks passed. The browser fixture verifies exactly one newest message, a full-width row under 34px tall and a row click opening the fixed-header chat dialog, including its keyboard and close-button checks.
