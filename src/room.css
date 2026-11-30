@@ -56,7 +56,7 @@ body[data-game-room="open"]{overflow:hidden;overscroll-behavior:none}
   .fit-content .pool-controls{gap:8px}.fit-content .pool-controls label{min-width:105px}.fit-content .pool-controls input{margin-top:5px}
   .end-request-dialog{padding:22px 16px}.end-request-options button{font-size:13px;padding:10px 12px}
 }
-@media(max-height:480px) and (orientation:landscape){body:not([data-game-keyboard="open"]) .game-room{grid-template-rows:42px minmax(0,1fr) 30px auto}.room-header{padding:3px 10px}.room-chat .preview-messages{display:none}.room-chat{padding-top:2px;padding-bottom:2px}.room-chat .composer,body:not([data-game-keyboard="open"]) .room-chat .composer input{height:34px;min-height:30px}.room-actions>button{min-height:28px}}
+@media(max-height:480px) and (orientation:landscape){.room-header{padding:3px 10px}.room-chat{padding-top:2px;padding-bottom:2px}.room-chat .composer,body:not([data-game-keyboard="open"]) .room-chat .composer input{height:34px;min-height:30px}.room-actions>button{min-height:28px}}
 .app.in-game .game-room{position:absolute;inset:0}
 .game-card-launch:focus-visible{outline-offset:-3px}
 .dots-setup-backdrop{z-index:70;padding:16px}

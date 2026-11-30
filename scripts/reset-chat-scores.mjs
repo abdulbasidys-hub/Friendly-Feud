@@ -17,7 +17,7 @@ try{
   await writeFile(backup,JSON.stringify({projectId:app.options.projectId,root:saved.data(),documents:[...messages.docs,...results.docs].map(doc=>({path:doc.ref.path,data:doc.data()}))}),{mode:0o600});
   const docs=[...messages.docs,...results.docs];
   for(let offset=0;offset<docs.length;offset+=400){const batch=db.batch();for(const doc of docs.slice(offset,offset+400))batch.delete(doc.ref);await batch.commit();}
-  await db.runTransaction(async tx=>{const current=(await tx.get(root)).data();tx.update(root,{totals:zeroScores(current.members),scoreEpoch:(current.scoreEpoch||0)+1,scoreReset:null,chatEpoch:randomUUID()});});
+  await db.runTransaction(async tx=>{const current=(await tx.get(root)).data();tx.update(root,{totals:zeroScores(current.members),scoreEpoch:(current.scoreEpoch||0)+1,scoreReset:null,chatPreview:{},chatEpoch:randomUUID()});});
   const final=(await root.get()).data();if(Object.values(final.totals).some(scores=>Object.values(scores).some(value=>value!==0)))throw Error('Scores were not zero after reset');
   console.log(JSON.stringify({reset:true,clearedMessages:messages.size,clearedResults:results.size,backup,profilesPreserved:true,sessionsPreserved:true}));
 }finally{await db.terminate();}

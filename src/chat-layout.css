@@ -18,7 +18,7 @@
 .preview-messages .message-group p{margin:0!important}
 .room-chat .preview-messages{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;max-height:104px;overflow:hidden;margin:0 0 5px;align-items:end}
 .preview-lane{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}.preview-lane.mine{align-items:flex-end}
-.room-chat .preview-lane .preview-bubble{height:auto;max-width:100%;min-width:0;width:fit-content;padding:4px 8px;display:block;border:0;border-radius:10px;text-align:left}
+.room-chat .preview-lane .preview-bubble{height:auto;max-height:none;flex:0 0 auto;max-width:100%;min-width:0;width:fit-content;padding:4px 8px;display:block;border:0;border-radius:10px;text-align:left;animation:none}
 .preview-lane .preview-bubble p{font-size:11px;line-height:1.3;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .preview-lane .preview-bubble p+p{padding-top:3px}
 .room-chat .composer-chat{order:0}.room-chat .composer input{min-width:0}
