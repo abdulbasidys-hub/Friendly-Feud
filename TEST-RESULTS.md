@@ -122,3 +122,9 @@ Firebase Hosting shows a holding page; the working app is the Node-backed versio
 - Every won/drawn game can show a full-screen animated result with current winner name, photo and colour, replay, Games and View board controls. Reduced-motion preferences are respected.
 - Passed all 82 unit/component tests and production build. An isolated headless Edge browser fixture verified Questions navigation, merged chat groups without timestamps, blank composer, profile rename across Home/Chat, full-screen result and dismissal with no browser errors. Controls fit at 390x844 and 320x568; screenshots of chat and results were visually reviewed. This fixture never accesses Firebase or live player data.
 - Run the browser check after building with `npm run test:conversation-browser` (Microsoft Edge required); local screenshots are ignored under test-artifacts.
+
+## Home layout corrections
+
+- Fixed the score selector that unintentionally styled every nested player-name/status span as a large win total. Score values now have an explicit class; players have equal-width columns with avatars, readable names, totals and a separate lead summary.
+- Removed platform-dependent decorative asterisks from the greeting and Questions card. Replaced the lower home-card layout with a compact icon/title/link grid and balanced Chat spacing.
+- Production build and all 82 unit/component tests passed. The isolated Edge fixture now checks home layout at 320, 390, 430, 768 and 1280px, including name typography, scoreboard height, no horizontal overflow and no Questions title/link overlap. Phone Home and lower-card screenshots were visually inspected. Existing chat, profile rename and winner-dialog browser checks continue to pass.
