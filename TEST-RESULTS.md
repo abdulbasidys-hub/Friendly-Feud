@@ -128,3 +128,9 @@ Firebase Hosting shows a holding page; the working app is the Node-backed versio
 - Fixed the score selector that unintentionally styled every nested player-name/status span as a large win total. Score values now have an explicit class; players have equal-width columns with avatars, readable names, totals and a separate lead summary.
 - Removed platform-dependent decorative asterisks from the greeting and Questions card. Replaced the lower home-card layout with a compact icon/title/link grid and balanced Chat spacing.
 - Production build and all 82 unit/component tests passed. The isolated Edge fixture now checks home layout at 320, 390, 430, 768 and 1280px, including name typography, scoreboard height, no horizontal overflow and no Questions title/link overlap. Phone Home and lower-card screenshots were visually inspected. Existing chat, profile rename and winner-dialog browser checks continue to pass.
+
+## Message colours preserved at send time
+
+- New chat messages capture the sender profile colour in the same transaction that creates the message. Client-supplied colours are ignored; duplicate send retries preserve the original colour. Existing messages are not rewritten.
+- Main Chat, Home and game previews render saved message colours with contrasting text. Consecutive messages group only when both sender and saved colour match; legacy messages retain their existing neutral styling.
+- All 82 unit/component tests, six Vercel API checks and the production build passed. The hosted-adapter fixture verifies a blue message remains blue after a pink profile update and duplicate retry, the next message is pink, and the other player uses their own colour. Browser checks confirm the saved bubble colour remains stable across profile edits.

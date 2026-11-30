@@ -21,6 +21,10 @@ test('conversations merge consecutive senders, use current names, and winner scr
     const html=renderToStaticMarkup(React.createElement(MessageGroups,{messages,uid:'a',name}));
     assert.equal((html.match(/class="message-group/g)||[]).length,3);assert.equal((html.match(/<strong>/g)||[]).length,3);assert.equal((html.match(/<p>/g)||[]).length,4);assert(!html.includes('<time'));assert(html.includes('Nightfall'));
     const input=renderToStaticMarkup(React.createElement(Composer,{uid:'a',action:()=>{}}));assert(!input.includes('placeholder='));assert(input.includes('aria-label="Send message"'));
+    const coloured=[{id:'old',sender:'a',text:'Legacy'}, {id:'blue',sender:'a',text:'Blue',color:'#38A4FF'},{id:'blue2',sender:'a',text:'Also blue',color:'#38a4ff'},{id:'pink',sender:'a',text:'Pink',color:'#ff5578'}];
+    assert.deepEqual(groupMessages(coloured).map(g=>g.messages.length),[1,2,1]);
+    const tinted=renderToStaticMarkup(React.createElement(MessageGroups,{messages:coloured,uid:'a',name}));assert(tinted.includes('background-color:#38a4ff'));assert(tinted.includes('background-color:#ff5578'));assert.equal((tinted.match(/data-message-color=/g)||[]).length,2);
+    const dark=renderToStaticMarkup(React.createElement(MessageGroups,{messages:[{id:'dark',sender:'b',text:'Dark',color:'#000000'}],uid:'a',name}));assert(dark.includes('color:#ffffff'));
     let rematches=0,games=0;const props={match:{id:'first',status:'won',winner:'a'},name,color:()=> '#00aaff',onRematch:()=>{rematches++;},onGames:()=>{games++;}};
     await act(()=>{renderer=create(React.createElement(MatchCelebration,props));});
     assert.equal(renderer.root.findByProps({role:'dialog'}).props['aria-modal'],'true');

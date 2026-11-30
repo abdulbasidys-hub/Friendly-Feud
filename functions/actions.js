@@ -128,7 +128,15 @@ const respondScoreReset=callable(async(data,uid)=>db.runTransaction(async tx=>{
 }));
 const sendMessage = callable(async (data, uid) => {
   const ref = root.collection('messages').doc(id(data.requestId)), body = text(data.text,4000);
-  return db.runTransaction(async tx => {const existing = await tx.get(ref); if (!existing.exists) tx.create(ref,{text:body,sender:uid,createdAt:stamp()}); return {ok:true};});
+  return db.runTransaction(async tx => {
+    const existing = await tx.get(ref);
+    if (!existing.exists){
+      const pair=(await tx.get(root)).data(),selected=pair.profiles?.[uid]?.color;
+      const color=typeof selected==='string'&&/^#[0-9a-fA-F]{6}$/.test(selected)?selected.toLowerCase():uid==='friend-two'?'#b36bff':'#ffbd35';
+      tx.create(ref,{text:body,sender:uid,color,createdAt:stamp()});
+    }
+    return {ok:true};
+  });
 });
 const askQuestion = callable(async (data, uid) => db.runTransaction(async tx => {
   const ref = root.collection('questions').doc(id(data.requestId)), [p,q] = await Promise.all([tx.get(root),tx.get(ref)]);
