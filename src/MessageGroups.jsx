@@ -16,10 +16,10 @@ export function groupMessages(messages){
 
 export function MessageGroups({messages,uid,name,variant='chat',onOpen}){
   return groupMessages(messages).map(group=>{
-    const content=<><strong>{name(group.sender)}</strong>{group.messages.map(message=><p key={message.id}>{message.text}</p>)}</>;
+    const content=<>{group.messages.map(message=><p key={message.id}>{message.text}</p>)}</>;
     const className=`message-group ${variant==='preview'?'preview-bubble':'message'} ${group.sender===uid?'mine':''}`;
     const style=group.color?{backgroundColor:group.color,color:colorInk(group.color),'--message-ink':colorInk(group.color)}:undefined;
-    const props={className,style,'data-message-color':group.color||undefined};
+    const props={className,style,'data-sender':group.sender,'data-message-color':group.color||undefined};
     return onOpen?<button key={group.id} {...props} onClick={onOpen}>{content}</button>:<div key={group.id} {...props}>{content}</div>;
   });
 }

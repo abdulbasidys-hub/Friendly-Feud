@@ -40,6 +40,22 @@ try{
     await api('notifications/unsubscribe',{endpoint:subscription.endpoint});assert.equal((await cloud.doc(space).collection('pushSubscriptions').get()).size,0);
     const before=(await cloud.doc(space).collection('notificationEvents').get()).size;await api('call/sendMessage',{text:'Vercel isolated test',requestId:'message'});assert.equal((await cloud.doc(space).collection('notificationEvents').get()).size,before);
   });
+  await check('in-game previews retain the last two messages from each player independently',async()=>{
+    await api('call/sendMessage',{text:'Other older',requestId:'preview-other-1'},1);await api('call/sendMessage',{text:'Other latest',requestId:'preview-other-2'},1);
+    for(let i=0;i<4;i++)await api('call/sendMessage',{text:'Own '+i,requestId:'preview-own-'+i});
+    const pair=(await cloud.doc(space).get()).data();assert.deepEqual(pair.chatPreview[members[0]].map(message=>message.text),['Own 2','Own 3']);assert.deepEqual(pair.chatPreview[members[1]].map(message=>message.text),['Other older','Other latest']);
+  });
+  await check('new matches queue a challenge and Word Hunt stores accepted and rejected attempts for history',async()=>{
+    let game=(await api('call/startMatch',{game:'hunt',requestId:'history-hunt'})).body.match;
+    const challenge=(await cloud.doc(space+'/notificationEvents/challenge-'+game.id).get()).data();assert.equal(challenge.recipient,members[1]);assert(challenge.body.includes('Challenged'));
+    await cloud.doc(space+'/matches/'+game.id).update({'state.letters':[...'CATSRAINTOPELAND']});
+    game=(await api('data&type=doc&path='+space+'/matches/'+game.id)).body;
+    game=(await api('call/makeMove',{matchId:game.id,moveNumber:game.moveNumber,position:{type:'start'},requestId:'history-start'})).body.match;
+    game=(await api('call/makeMove',{matchId:game.id,moveNumber:game.moveNumber,position:{word:'cat'},requestId:'history-correct'})).body.match;
+    await assert.rejects(api('call/makeMove',{matchId:game.id,moveNumber:game.moveNumber,position:{word:'zzzz'},requestId:'history-incorrect'}));
+    const attempts=(await api('data&type=list&path='+space+'/matches/'+game.id+'/attempts')).body;assert(attempts.some(row=>row.word==='cat'&&row.correct));assert(attempts.some(row=>row.word==='zzzz'&&!row.correct));
+    const proposal=(await api('call/endMatch',{matchId:game.id,requestId:'history-end'})).body.match;await api('call/respondEndMatch',{matchId:game.id,endRequestId:proposal.endRequestId,accept:true,requestId:'history-end-agree'},1);
+  });
   await check('valid codes identify their account and allow many independent devices even after incorrect attempts',async()=>{
     for(let i=0;i<14;i++)await assert.rejects(api('login',{uid:members[1],code:'incorrect-test-code'}));
     const devices=[];

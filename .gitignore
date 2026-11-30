@@ -33,3 +33,5 @@ test-artifacts/
 .conversation-check.mjs
 
 .notification-ui-check.mjs
+
+.history-chat-check.mjs

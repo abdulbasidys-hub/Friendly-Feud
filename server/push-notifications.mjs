@@ -31,16 +31,29 @@ export function createPushService({db,cloud=db,space='spaces/our-space',send=web
     const created=saved.createdAt?.toMillis?.()||0;
     if(created&&Date.now()-created>10*60*1000){await ref.update({status:'discarded'});return;}
     const devices=await subscriptions.where('uid','==',saved.recipient).get();
-    if(devices.empty){await ref.update({status:'sent'});return;}
+    if(devices.empty){await ref.update({status:'no-devices'});return;}
     const credentials=await keys(),token=randomUUID(),now=Date.now();
     const claimed=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(!current||current.status==='sent'||current.status==='discarded'||current.leaseUntil>now)return false;tx.update(ref,{status:'sending',leaseUntil:now+20000,lease:token});return true;});
     if(!claimed)return;
     const payload=JSON.stringify({title:saved.title,body:saved.body,url:saved.url,tag:saved.tag,recipient:saved.recipient});
     const results=await Promise.all(devices.docs.map(async device=>{
-      try{await send(device.data().subscription,payload,{vapidDetails:{subject:'https://friendlyfeud.vercel.app',...credentials},TTL:300,urgency:'high',timeout:8000});return true;}
-      catch(error){if([404,410].includes(error.statusCode)){await device.ref.delete();return true;}return false;}
+      for(let attempt=0;attempt<2;attempt++){
+        try{await send(device.data().subscription,payload,{vapidDetails:{subject:'https://friendlyfeud.vercel.app',...credentials},TTL:300,urgency:'high',timeout:8000});return true;}
+        catch(error){
+          if([404,410].includes(error.statusCode)){await device.ref.delete();return true;}
+          if(attempt===0&&(!error.statusCode||error.statusCode===429||error.statusCode>=500)){await new Promise(resolve=>setTimeout(resolve,250));continue;}
+          await device.ref.update({lastError:Number(error.statusCode)||String(error.code||'delivery-failed'),lastFailure:Date.now()});return false;
+        }
+      }
     }));
-    await db.runTransaction(async tx=>{const latest=(await tx.get(ref)).data();if(latest?.lease===token)tx.update(ref,{status:results.every(Boolean)?'sent':'pending',leaseUntil:0});});
+    await db.runTransaction(async tx=>{const latest=(await tx.get(ref)).data();if(latest?.lease===token)tx.update(ref,{status:results.every(Boolean)?'sent':'pending',lastError:results.every(Boolean)?null:'delivery-failed',leaseUntil:0});});
   }
-  return {publicKey:async()=>(await keys()).publicKey,subscribe,unsubscribe,deliver};
+  async function testDevice(uid,endpoint){
+    if(typeof endpoint!=='string'||endpoint.length>2048)throw Error('Enable notifications on this device first');
+    const ref=subscriptions.doc(subscriptionId(endpoint)),saved=(await ref.get()).data();
+    if(saved?.uid!==uid)throw Error('Enable notifications on this device first');
+    try{await send(saved.subscription,JSON.stringify({title:'Friendly Feud',body:'Notifications are ready',url:'/',tag:'notification-test',recipient:uid}),{vapidDetails:{subject:'https://friendlyfeud.vercel.app',...await keys()},TTL:60,urgency:'high',timeout:8000});}
+    catch(error){if([404,410].includes(error.statusCode))await ref.delete();throw Error('The device rejected the notification. Disable and enable notifications, then try again');}
+  }
+  return {publicKey:async()=>(await keys()).publicKey,subscribe,unsubscribe,deliver,testDevice};
 }

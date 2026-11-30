@@ -8,11 +8,17 @@ async function api(route,body){const response=await fetch('/api/notifications/'+
 const registration=async()=>{await navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'});return navigator.serviceWorker.ready;};
 function keyBytes(key){const raw=atob(key.replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(raw,char=>char.charCodeAt(0));}
 
-export function NotificationsSettings({uid}){
-  const [enabled,setEnabled]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
-  useEffect(()=>{let alive=true;if(supported())navigator.serviceWorker.getRegistration().then(async reg=>{const sub=await reg?.pushManager.getSubscription();if(alive)setEnabled(Boolean(sub)&&Notification.permission==='granted');}).catch(()=>{});return()=>{alive=false;};},[uid]);
+export async function restoreNotifications(){
+  if(!supported()||Notification.permission!=='granted')return false;
+  let timer,reg;try{reg=await Promise.race([registration(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Notification setup timed out. Try again')),12000);})]);}finally{clearTimeout(timer);}
+  const sub=await reg.pushManager.getSubscription();if(!sub)return false;
+  await api('subscribe',{subscription:sub.toJSON()});return true;
+}
+export function NotificationsSettings({uid,compact=false}){
+  const [enabled,setEnabled]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[tested,setTested]=useState(false);
+  useEffect(()=>{let alive=true;const restore=()=>{if(document.visibilityState==='hidden')return;restoreNotifications().then(ok=>{if(alive){setEnabled(ok);setError('');}}).catch(error=>{if(alive){setEnabled(false);setError(error.message);}});};restore();document.addEventListener('visibilitychange',restore);return()=>{alive=false;document.removeEventListener('visibilitychange',restore);};},[uid]);
   async function toggle(){
-    setBusy(true);setError('');
+    setBusy(true);setError('');setTested(false);
     try{
       if(iosNeedsInstall())throw Error('Add Friendly Feud to your Home Screen, open it there, then enable notifications');
       if(!supported())throw Error('This browser does not support notifications on this device');
@@ -22,7 +28,9 @@ export function NotificationsSettings({uid}){
       else{const {publicKey}=await api('key');sub ||= await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(publicKey)});await api('subscribe',{subscription:sub.toJSON()});setEnabled(true);}
     }catch(error){setError(error.message);}finally{setBusy(false);}
   }
-  return <section className="notification-settings"><div><Bell size={19}/><strong>Notifications</strong></div><p>Messages and game moves</p><button type="button" className="button secondary" disabled={busy} onClick={toggle}>{busy?'Updating…':enabled?'Disable on this device':'Enable notifications'}</button>{enabled&&<small role="status">Enabled on this device</small>}{error&&<p role="alert">{error}</p>}</section>;
+  async function test(){setBusy(true);setError('');try{const reg=await registration(),sub=await reg.pushManager.getSubscription();if(!sub)throw Error('Enable notifications first');await api('test',{endpoint:sub.endpoint});setTested(true);}catch(error){setError(error.message);}finally{setBusy(false);}}
+  if(compact&&enabled)return null;
+  return <section className={compact?'notification-prompt':'notification-settings'}><div><Bell size={19}/>{!compact&&<strong>Notifications</strong>}</div>{!compact&&<p>Messages, turns and game challenges</p>}<button type="button" className="button secondary" disabled={busy} onClick={toggle}>{busy?'Updating?':enabled?'Disable on this device':'Enable notifications'}</button>{enabled&&<><small role="status">Enabled on this device</small><button type="button" className="text-button" disabled={busy} onClick={test}>Send test notification</button></>}{tested&&<small role="status">Test notification sent</small>}{error&&<p role="alert">{error}</p>}</section>;
 }
 
 export function useActivityNotifications({uid,messages,match,name,onOpen}){
@@ -35,10 +43,11 @@ export function useActivityNotifications({uid,messages,match,name,onOpen}){
   },[messages,uid]);
   useEffect(()=>{
     const old=previousMatch.current;
+    if(uid&&match&&old?.id!==match.id&&match.creator&&match.creator!==uid&&match.status==='active'&&match.moveNumber===0&&document.visibilityState!=='hidden')setNotice({title:name(match.creator),body:`Challenged you to ${gameInfo(match.game)?.name||'a game'}`,screen:'match',matchId:match.id});
     if(uid&&match&&old?.id===match.id&&match.moveNumber>old.moveNumber&&match.lastActor&&match.lastActor!==uid&&document.visibilityState!=='hidden')setNotice({title:name(match.lastActor),body:`Made a move in ${gameInfo(match.game)?.name||'your game'}`,screen:'match',matchId:match.id});
     previousMatch.current=match?{id:match.id,moveNumber:match.moveNumber}:null;
   },[match?.id,match?.moveNumber,uid]);
-  useEffect(()=>{if(!uid||!supported()||Notification.permission!=='granted')return;let alive=true;navigator.serviceWorker.getRegistration().then(async reg=>{const sub=await reg?.pushManager.getSubscription();if(alive&&sub)await api('subscribe',{subscription:sub.toJSON()});}).catch(()=>{});return()=>{alive=false;};},[uid]);
+  useEffect(()=>{if(!uid||!supported()||Notification.permission!=='granted')return;let alive=true;restoreNotifications().catch(()=>{});return()=>{alive=false;};},[uid]);
   useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>setNotice(null),6000);return()=>clearTimeout(timer);},[notice]);
   return notice?<div className="activity-notice" role="status"><button className="activity-open" onClick={()=>{onOpen(notice);setNotice(null);}}><Bell size={20}/><span><strong>{notice.title}</strong><span>{notice.body}</span></span><ArrowUpRight size={16}/></button><button className="activity-dismiss" aria-label="Dismiss notification" onClick={()=>setNotice(null)}><X size={17}/></button></div>:null;
 }

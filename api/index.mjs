@@ -8,7 +8,8 @@ export default async function handler(req,res){
   try{
     application ||= import('../server/index.mjs').then(module=>module.default);
     const app=await application;
-    await new Promise(resolve=>{res.once('finish',resolve);res.once('close',resolve);app(req,res);});
+    await new Promise(resolve=>{res.once('finish',resolve);res.once('close',resolve);req.backgroundTasks=[];app(req,res);});
+    for(let index=0;index<(req.backgroundTasks?.length||0);index++)await Promise.allSettled([req.backgroundTasks[index]]);
   }catch(error){
     console.error('Friendly Feud API initialization failed',error.code||error.name);
     if(!res.headersSent){res.statusCode=503;res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify({error:'The app server is not configured yet. Add the Firebase service account and player access settings in Vercel, then redeploy.',code:'server/not-configured'}));}

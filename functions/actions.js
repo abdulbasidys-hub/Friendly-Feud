@@ -50,7 +50,8 @@ const startMatch = callable(async (data, uid) => db.runTransaction(async tx => {
   tx.create(ref, {...match,createdAt:stamp()});
   if(extra.secret)tx.create(root.collection('gameSecrets').doc(ref.id),extra.secret);
   const pairChanges={activeMatch:ref.id,matchRevision:(pair.matchRevision||0)+1};
-  tx.update(root, pairChanges); tx.create(requestRef, {id:ref.id}); return {id:ref.id,match:{...match,id:ref.id},pairChanges};
+  const notificationId=queueNotification(tx,root,pair,uid,{type:'challenge',id:ref.id,matchId:ref.id,game:match.game},stamp);
+  tx.update(root, pairChanges); tx.create(requestRef, {id:ref.id,notificationId}); return {id:ref.id,notificationId,match:{...match,id:ref.id},pairChanges};
 }));
 function publicMatch(match,id){if(!match)return null;const value={id};for(const key of ['game','creator','starter','turn','board','state','moveNumber','lastActor','revision','status','winner','winningLine','endVotes','endRequestId'])if(match[key]!==undefined)value[key]=match[key];return value;}
 const readPrivateGame=callable(async(data,uid)=>{
@@ -61,7 +62,7 @@ const readPrivateGame=callable(async(data,uid)=>{
   if(match.game==='rps')return {choice:secret.choices?.[uid]||null};
   fail('This game has no private view.');
 });
-const makeMove = callable(async (data, uid) => {if(options.tryFastMove){const fast=await options.tryFastMove(data,uid);if(fast)return fast;}return db.runTransaction(async tx => {
+const makeMove = callable(async (data, uid) => {try{if(options.tryFastMove){const fast=await options.tryFastMove(data,uid);if(fast)return fast;}return await db.runTransaction(async tx => {
   const ref = root.collection('matches').doc(id(data.matchId)), requestRef = root.collection('requests').doc(id(data.requestId));
   const secretRef=root.collection('gameSecrets').doc(ref.id);
   const [p, m, retry, hidden] = await tx.getAll(root,ref,requestRef,secretRef);
@@ -82,9 +83,18 @@ const makeMove = callable(async (data, uid) => {if(options.tryFastMove){const fa
     tx.create(root.collection('results').doc(ref.id), {scoreEpoch:pair.scoreEpoch||0,game:match.game, status:result.status, winner:result.winner, finishedAt:stamp()});
   }
   if(result.status!=='active')tx.delete(secretRef);else if(nextSecret&&hidden.exists)tx.set(secretRef,nextSecret);
-  const notificationId=queueNotification(tx,root,pair,uid,{type:'move',id:ref.id+'-'+update.moveNumber,matchId:ref.id,game:match.game},stamp);
+  if(match.game==='hunt'&&typeof data.position?.word==='string'){
+    const word=data.position.word.trim().toLowerCase(),found=result.state?.found?.find(item=>item.uid===uid&&item.word===word);
+    if(found)tx.create(ref.collection('attempts').doc(data.requestId),{uid,word,correct:true,score:found.score,createdAt:stamp()});
+  }
+  const notificationId=queueNotification(tx,root,pair,uid,{type:'move',id:ref.id+'-'+update.moveNumber,matchId:ref.id,game:match.game,turn:update.turn,status:update.status},stamp);
   tx.update(ref, update); tx.create(requestRef, {ok:true,notificationId}); return {ok:true,notificationId,match:publicMatch({...match,...update},ref.id),...(pairChanges?{pairChanges}:{})};
-});});
+});}catch(error){
+  if(typeof data.position?.word==='string'&&data.position.word.length<=100&&/^[a-zA-Z0-9_-]{1,100}$/.test(data.matchId||'')&&/^[a-zA-Z0-9_-]{1,100}$/.test(data.requestId||'')){
+    try{const ref=root.collection('matches').doc(data.matchId),match=(await ref.get()).data();if(match?.game==='hunt'&&match.status==='active'&&match.state.started?.[uid])await ref.collection('attempts').doc(data.requestId).create({uid,word:data.position.word.trim().toLowerCase(),correct:false,reason:error.message,createdAt:stamp()});}catch{}
+  }
+  throw error;
+}});
 function finishAbandoned(tx,ref,match,pair,votes){
   const update={status:'abandoned',endVotes:votes,endRequestId:null,revision:(match.revision??match.moveNumber)+1,finishedAt:stamp()};
   const pairChanges={activeMatch:null,lastMatch:ref.id,lastStarter:match.starter,matchRevision:(pair.matchRevision||0)+1};
@@ -132,14 +142,17 @@ const sendMessage = callable(async (data, uid) => {
   const ref = root.collection('messages').doc(id(data.requestId)), body = text(data.text,4000);
   return db.runTransaction(async tx => {
     const existing = await tx.get(ref);
-    let notificationId;
+    let notificationId,pairChanges;
     if (!existing.exists){
       const pair=(await tx.get(root)).data(),selected=pair.profiles?.[uid]?.color;
       const color=typeof selected==='string'&&/^#[0-9a-fA-F]{6}$/.test(selected)?selected.toLowerCase():uid==='friend-two'?'#b36bff':'#ffbd35';
-      tx.create(ref,{text:body,sender:uid,color,createdAt:stamp()});
+      const message={id:ref.id,text:body,sender:uid,color,createdAt:stamp()};
+      tx.create(ref,message);
+      const chatPreview={...pair.chatPreview,[uid]:[...(pair.chatPreview?.[uid]||[]),{...message,createdAt:null,createdAtMs:Date.now()}].slice(-2)};
+      pairChanges={chatPreview,matchRevision:pair.matchRevision||0};tx.update(root,{chatPreview});
       notificationId=queueNotification(tx,root,pair,uid,{type:'message',id:ref.id},stamp);
     }
-    return {ok:true,notificationId:notificationId||'message-'+ref.id};
+    return {ok:true,notificationId:notificationId||'message-'+ref.id,...(pairChanges?{pairChanges}:{})};
   });
 });
 const askQuestion = callable(async (data, uid) => db.runTransaction(async tx => {

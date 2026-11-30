@@ -23,9 +23,9 @@ test('durable notification events target only the other player, deduplicate retr
   const service=createPushService({db,send:async(sub,payload)=>{calls.push({endpoint:sub.endpoint,payload:JSON.parse(payload)});if(sub.endpoint.endsWith('expired'))throw {statusCode:410};}});
   await service.subscribe('a',subscription('actor'));await service.subscribe('b',subscription('recipient'));await service.subscribe('b',subscription('expired'));
   const pair={members:['a','b'],profiles:{a:{name:'Current name'}}},writer={create:(ref,value)=>values.set(ref.path,value)};
-  const id=queueNotification(writer,root,pair,'a',{type:'move',id:'match-1',matchId:'match',game:'tic'},()=>({toMillis:()=>Date.now()}));
+  const id=queueNotification(writer,root,pair,'a',{type:'move',id:'match-1',matchId:'match',game:'tic',turn:'b',status:'active'},()=>({toMillis:()=>Date.now()}));
   await Promise.all([service.deliver(id),service.deliver(id)]);await service.deliver(id);
-  assert.equal(calls.length,2);assert(calls.every(call=>call.payload.recipient==='b'&&!call.endpoint.endsWith('actor')));assert.equal(calls[0].payload.title,'Current name');assert.equal(calls[0].payload.url,'/?screen=match&match=match');
+  assert.equal(calls.length,2);assert(calls.every(call=>call.payload.recipient==='b'&&!call.endpoint.endsWith('actor')));assert.equal(calls[0].payload.title,'Current name');assert(calls[0].payload.body.includes('Your turn'));assert.equal(calls[0].payload.url,'/?screen=match&match=match');
   assert.equal(values.get(root.path+'/notificationEvents/'+id).status,'sent');assert.equal([...values.keys()].filter(key=>key.includes('/pushSubscriptions/')).length,2);
   const key=await service.publicKey();assert.equal(key,await service.publicKey());assert(values.get('serverSettings/friendly-feud-push').privateKey);assert(!JSON.stringify(calls).includes('privateKey'));
 });
@@ -34,6 +34,19 @@ test('push subscription ownership cannot be removed by the other player and temp
   const {db,values}=fixture();let failed=true,count=0;const service=createPushService({db,send:async()=>{count++;if(failed)throw {statusCode:503};}});
   const sub=subscription();await service.subscribe('b',sub);await service.unsubscribe('a',sub.endpoint);assert.equal([...values.keys()].filter(key=>key.includes('/pushSubscriptions/')).length,1);
   const ref=db.doc('spaces/our-space/notificationEvents/message-test');await ref.set({recipient:'b',title:'Friend',body:'Message',url:'/?screen=chat',status:'pending'});
-  await service.deliver('message-test');assert.equal((await ref.get()).data().status,'pending');failed=false;await service.deliver('message-test');assert.equal(count,2);assert.equal((await ref.get()).data().status,'sent');
+  await service.deliver('message-test');assert.equal((await ref.get()).data().status,'pending');failed=false;await service.deliver('message-test');assert.equal(count,3);assert.equal((await ref.get()).data().status,'sent');
   await service.unsubscribe('b',sub.endpoint);assert.equal([...values.keys()].filter(key=>key.includes('/pushSubscriptions/')).length,0);
+});
+
+test('test notifications are limited to their device owner and absent registrations are reported accurately',async()=>{
+  const {db}=fixture(),sent=[];const service=createPushService({db,send:async(sub,payload)=>sent.push(JSON.parse(payload))});const sub=subscription();await service.subscribe('b',sub);
+  await assert.rejects(service.testDevice('a',sub.endpoint));assert.equal(sent.length,0);await service.testDevice('b',sub.endpoint);assert.equal(sent[0].recipient,'b');assert.equal(sent[0].tag,'notification-test');
+  const ref=db.doc('spaces/our-space/notificationEvents/message-unregistered');await ref.set({recipient:'a',title:'Friend',body:'Message',url:'/?screen=chat',status:'pending'});await service.deliver('message-unregistered');assert.equal((await ref.get()).data().status,'no-devices');
+});
+
+test('Web Push requests use valid VAPID authorization and encrypt message contents',async()=>{
+  const {generateVAPIDKeys,generateRequestDetails}=await import('web-push'),{createECDH,randomBytes}=await import('node:crypto');const ecdh=createECDH('prime256v1');ecdh.generateKeys();
+  const sub={endpoint:'https://fcm.googleapis.com/fcm/send/encryption-fixture',keys:{p256dh:ecdh.getPublicKey().toString('base64url'),auth:randomBytes(16).toString('base64url')}},payload=JSON.stringify({title:'Friend',body:'Your turn'});
+  const request=generateRequestDetails(sub,payload,{vapidDetails:{subject:'https://friendlyfeud.vercel.app',...generateVAPIDKeys()},TTL:300,urgency:'high'});
+  assert(Buffer.isBuffer(request.body));assert(!request.body.includes(Buffer.from(payload)));assert.equal(request.headers['Content-Encoding'],'aes128gcm');assert(request.headers.Authorization.startsWith('vapid '));
 });

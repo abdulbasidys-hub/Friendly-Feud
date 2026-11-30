@@ -19,7 +19,7 @@ test('conversations merge consecutive senders, use current names, and winner scr
     assert.deepEqual(groupMessages(messages).map(g=>g.messages.length),[2,1,1]);
     const name=uid=>uid==='a'?'Nightfall':'D';
     const html=renderToStaticMarkup(React.createElement(MessageGroups,{messages,uid:'a',name}));
-    assert.equal((html.match(/class="message-group/g)||[]).length,3);assert.equal((html.match(/<strong>/g)||[]).length,3);assert.equal((html.match(/<p>/g)||[]).length,4);assert(!html.includes('<time'));assert(html.includes('Nightfall'));
+    assert.equal((html.match(/class="message-group/g)||[]).length,3);assert.equal((html.match(/<strong>/g)||[]).length,0);assert.equal((html.match(/<p>/g)||[]).length,4);assert(!html.includes('<time'));assert(!html.includes('Nightfall'));
     const input=renderToStaticMarkup(React.createElement(Composer,{uid:'a',action:()=>{}}));assert(!input.includes('placeholder='));assert(input.includes('aria-label="Send message"'));
     const coloured=[{id:'old',sender:'a',text:'Legacy'}, {id:'blue',sender:'a',text:'Blue',color:'#38A4FF'},{id:'blue2',sender:'a',text:'Also blue',color:'#38a4ff'},{id:'pink',sender:'a',text:'Pink',color:'#ff5578'}];
     assert.deepEqual(groupMessages(coloured).map(g=>g.messages.length),[1,2,1]);
