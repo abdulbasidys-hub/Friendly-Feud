@@ -26,3 +26,8 @@ player-access.json
 backups/
 
 .vercel/
+
+# Local UI screenshots and test output
+test-artifacts/
+.test-output.tmp
+.conversation-check.mjs

@@ -17,3 +17,15 @@ test('login and returning sessions seed the space before notifying the UI withou
     assert.deepEqual(pair.members,['friend-one','friend-two']);assert.equal(match.moveNumber,4);assert.equal(calls.some(url=>url.startsWith('/api/data')),false);assert.equal(calls.length,returning?1:2);stop();stopMatch();
   }}finally{Object.assign(globalThis,saved);}
 });
+
+test('a saved profile immediately updates subscribed names and the player picker without waiting for SSE',async()=>{
+  const saved={fetch:globalThis.fetch,EventSource:globalThis.EventSource};
+  globalThis.EventSource=class{addEventListener(){}};
+  const pair={id:'our-space',members:['a','b'],profiles:{a:{name:'Old',color:'#00aaff'},b:{name:'Other',color:'#ff5577'}}};
+  globalThis.fetch=async url=>({ok:true,status:200,json:async()=>url==='/api/session'?{user:{uid:'a'},players:[{uid:'a',name:'Old'},{uid:'b',name:'Other'}],pair}:{name:'Nightfall',color:'#00aaff',soundEnabled:true}});
+  try{const api=await import('../src/api.js?profile-immediate');await api.persistenceReady;let current;
+    const stop=api.onSnapshot(api.doc(api.db,'spaces/our-space'),snapshot=>{current=snapshot.data();});
+    await api.call('updateProfile',{name:'Nightfall',color:'#00aaff',soundEnabled:true});
+    assert.equal(current.profiles.a.name,'Nightfall');assert.equal(current.profiles.b.name,'Other');assert.equal(api.getPlayers()[0].name,'Nightfall');stop();
+  }finally{Object.assign(globalThis,saved);}
+});

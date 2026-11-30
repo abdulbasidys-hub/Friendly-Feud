@@ -1,0 +1,44 @@
+import {createServer} from 'node:http';
+import {readFile,mkdir} from 'node:fs/promises';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import {chromium} from '@playwright/test';
+
+// Isolated UI fixture: no Firebase credentials, real player data or live writes.
+const space='spaces/our-space',members=['friend-one','friend-two'];
+const pair={id:'our-space',members,profiles:{'friend-one':{name:'Nightfall',color:'#ffbd35'},'friend-two':{name:'D',color:'#b36bff'}},totals:Object.fromEntries(members.map(uid=>[uid,{wins:0,draws:0}])),activeMatch:null,usedPresets:[]};
+const messages=[{id:'1',sender:members[0],text:'First message',createdAt:{__timestamp:1}},{id:'2',sender:members[0],text:'One more thought',createdAt:{__timestamp:2}},{id:'3',sender:members[1],text:'Sounds good',createdAt:{__timestamp:3}}];
+const match={id:'finished',game:'tic',status:'won',winner:members[1],starter:members[0],turn:members[1],board:[members[1],members[1],members[1],null,null,null,null,null,null],winningLine:[0,1,2],moveNumber:5,endVotes:[]};
+let winning=false;const streams=new Set();
+const server=createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');const send=data=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data));};
+  if(url.pathname==='/api/session')return send({user:{uid:members[0]},players:members.map(uid=>({uid,name:pair.profiles[uid].name})),pair:{...pair,activeMatch:winning?match.id:null},...(winning?{match}:{})});
+  if(url.pathname==='/api/events'){res.writeHead(200,{'Content-Type':'text/event-stream'});res.write(': connected\n\n');streams.add(res);res.on('close',()=>streams.delete(res));return;}
+  if(url.pathname==='/api/data'){const p=url.searchParams.get('path');return send(p===space?pair:p.endsWith('/messages')?messages:p.endsWith('/finished')?match:[]);}
+  if(url.pathname==='/api/call/updateProfile'){let body='';for await(const chunk of req)body+=chunk;const profile=JSON.parse(body);pair.profiles[members[0]]=profile;return send(profile);}
+  const filename=path.join(process.cwd(),'dist',url.pathname==='/'?'index.html':url.pathname);
+  const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.png':'image/png','.woff2':'font/woff2','.svg':'image/svg+xml'};
+  try{res.setHeader('Content-Type',types[path.extname(filename)]||'application/octet-stream');res.end(await readFile(filename));}catch{res.writeHead(404);res.end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base=`http://127.0.0.1:${server.address().port}`;
+let browser;const errors=[];
+try{
+  browser=await chromium.launch({channel:'msedge',headless:true});
+  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1});page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(base);await page.getByRole('heading',{name:'Hey, Nightfall'}).waitFor();
+  await page.locator('.mobile-nav').getByRole('button',{name:'Questions'}).click();await page.getByRole('heading',{name:'Questions',exact:true}).waitFor();
+  await page.locator('.mobile-nav').getByRole('button',{name:'Chat',exact:true}).click();await page.locator('.chat-scrollback .message-group').last().waitFor();
+  assert.equal(await page.locator('.chat-participants').count(),0);assert.equal(await page.locator('.message-group time').count(),0);
+  assert.equal(await page.locator('.chat-scrollback .message-group').count(),2);assert.equal(await page.locator('.chat-scrollback .message-group').first().locator('p').count(),2);
+  assert.equal(await page.getByRole('textbox',{name:'Message your friend'}).getAttribute('placeholder'),null);
+  const bubble=await page.locator('.chat-scrollback .message-group').last().boundingBox();assert(bubble.width<200);assert(bubble.height<70);
+  await mkdir('test-artifacts',{recursive:true});await page.screenshot({path:'test-artifacts/chat-phone.png'});
+  await page.locator('.mobile-nav').getByRole('button',{name:'Home',exact:true}).click();await page.getByRole('button',{name:'Open your profile settings'}).last().click();
+  await page.getByLabel('Display name').fill('New Nightfall');await page.getByRole('button',{name:'Save profile'}).click();await page.getByRole('status').filter({hasText:'Saved'}).waitFor();
+  await page.getByRole('button',{name:'Back to home'}).click();await page.getByRole('heading',{name:'Hey, New Nightfall'}).waitFor();
+  await page.locator('.mobile-nav').getByRole('button',{name:'Chat',exact:true}).click();await page.locator('.chat-scrollback strong').filter({hasText:'New Nightfall'}).waitFor();
+  winning=true;await page.reload();const dialog=page.getByRole('dialog',{name:'D wins!'});await dialog.waitFor();
+  const box=await dialog.boundingBox();assert.equal(box.width,390);assert.equal(box.height,844);await page.locator('.game-room').waitFor();await page.screenshot({path:'test-artifacts/winner-phone.png',animations:'disabled'});
+  await page.setViewportSize({width:320,height:568});const replayBox=await page.getByRole('button',{name:'Play again'}).boundingBox();assert(replayBox.y>=0&&replayBox.y+replayBox.height<=568);await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'View board'}).click();await page.getByRole('button',{name:'Rematch',exact:true}).waitFor();assert.equal(await page.locator('.match-celebration').count(),0);
+  assert.deepEqual(errors,[]);console.log('PASS phone chat grouping, empty composer, current names across screens, full-screen winner and dismissal; no browser errors');
+}finally{await browser?.close();for(const res of streams)res.end();await new Promise(resolve=>server.close(resolve));}

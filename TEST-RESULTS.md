@@ -114,3 +114,11 @@ Firebase Hosting shows a holding page; the working app is the Node-backed versio
 - Removed eager Word Hunt dictionary initialization and split game-room JavaScript from the initial home bundle. Fonts now load from same-origin files with swap rendering, avoiding external stylesheet blocking.
 - Replaced filler loading text with an orbiting X/O mark; removed redundant navigation/header wording. Player One uses the supplied Nightfall image, losslessly encoded as WebP.
 - All 80 unit/component tests, five Vercel-mode integration checks and the production build passed. Browser visual/mobile acceptance remains outstanding.
+
+## Questions, compact chat and match celebrations
+
+- Renamed Ask Us to Questions in navigation, Home and the page heading. Removed the chat participant heading and message date/time labels. Consecutive messages from the same sender share one compact bubble and a single current display name, including Home and in-game previews.
+- Profile action responses immediately update the subscribed room profile and player-picker names without waiting for SSE. All game/chat/score name displays resolve from current profiles rather than message-time snapshots.
+- Every won/drawn game can show a full-screen animated result with current winner name, photo and colour, replay, Games and View board controls. Reduced-motion preferences are respected.
+- Passed all 82 unit/component tests and production build. An isolated headless Edge browser fixture verified Questions navigation, merged chat groups without timestamps, blank composer, profile rename across Home/Chat, full-screen result and dismissal with no browser errors. Controls fit at 390x844 and 320x568; screenshots of chat and results were visually reviewed. This fixture never accesses Firebase or live player data.
+- Run the browser check after building with `npm run test:conversation-browser` (Microsoft Edge required); local screenshots are ignored under test-artifacts.
