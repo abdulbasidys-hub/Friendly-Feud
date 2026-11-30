@@ -40,5 +40,23 @@ try{
     await api('notifications/unsubscribe',{endpoint:subscription.endpoint});assert.equal((await cloud.doc(space).collection('pushSubscriptions').get()).size,0);
     const before=(await cloud.doc(space).collection('notificationEvents').get()).size;await api('call/sendMessage',{text:'Vercel isolated test',requestId:'message'});assert.equal((await cloud.doc(space).collection('notificationEvents').get()).size,before);
   });
+  await check('valid codes identify their account and allow many independent devices even after incorrect attempts',async()=>{
+    for(let i=0;i<14;i++)await assert.rejects(api('login',{uid:members[1],code:'incorrect-test-code'}));
+    const devices=[];
+    for(let i=0;i<6;i++){
+      const player=access.players[i%2],code=' '+player.code.toLowerCase().split('').join(' ')+'\n';
+      const login=await api('login',{uid:members[1-i%2],code});assert.equal(login.body.user.uid,player.uid);devices.push({cookie:login.cookie,uid:player.uid});
+    }
+    assert.equal(new Set(devices.map(device=>device.cookie)).size,6);
+    for(const device of devices){const response=await fetch('http://127.0.0.1:3103/api/index?__route=session',{headers:{Cookie:device.cookie}});assert.equal((await response.json()).user.uid,device.uid);}
+  });
+  await check('a global session reset rejects old cookies, closes live streams and permits fresh multi-device logins with unchanged codes',async()=>{
+    const previous=[...cookies],controller=new AbortController(),stream=await fetch('http://127.0.0.1:3103/api/index?__route=events',{headers:{Cookie:previous[0]},signal:controller.signal}),reader=stream.body.getReader();await reader.read();
+    const pair=(await cloud.doc(space).get()).data();await cloud.doc(space).update({sessionEpoch:(pair.sessionEpoch||0)+1});
+    let output='';const timeout=setTimeout(()=>controller.abort(),5000);
+    try{while(!output.includes('session-revoked')){const chunk=await reader.read();if(chunk.done)break;output+=new TextDecoder().decode(chunk.value);}assert(output.includes('session-revoked'));}finally{clearTimeout(timeout);controller.abort();}
+    for(const cookie of previous){const response=await fetch('http://127.0.0.1:3103/api/index?__route=session',{headers:{Cookie:cookie}});assert.equal((await response.json()).user,null);}
+    for(const [index,player]of access.players.entries()){const login=await api('login',{uid:player.uid,code:player.code});cookies[index]=login.cookie;assert.equal(login.body.user.uid,player.uid);}
+  });
   console.log(`${checks} Vercel integration checks passed`);
 }finally{child.kill();await cloud.terminate();}

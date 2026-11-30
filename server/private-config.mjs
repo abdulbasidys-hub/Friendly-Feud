@@ -12,5 +12,12 @@ const config=await readFile('operator-config.json','utf8').then(JSON.parse).catc
 if(config?.players&&!process.env.FRIENDLY_FEUD_ACCESS_JSON){if(config.players.length!==2||new Set(config.players.map(p=>p.uid)).size!==2)throw Error('Exactly two players are required.');for(const p of config.players){const existing=settings.players.find(x=>x.uid===p.uid);if(!existing)throw Error('The existing player UIDs cannot be changed.');existing.name=p.name;}await writeFile(credentialPath,JSON.stringify(settings,null,2),{mode:0o600});}
 export const players=settings.players;
 export const sessionSecret=settings.sessionSecret;
-const hashes=new Map(players.map(p=>[p.uid,scryptSync(String(p.code).trim().toUpperCase(),sessionSecret,32)]));
-export function verifyCode(uid,code){const actual=scryptSync(String(code).trim().toUpperCase(),sessionSecret,32),expected=hashes.get(uid);return expected ? timingSafeEqual(actual,expected):false;}
+const normalizeCode=code=>String(code).replace(/[\s\u200b-\u200d\ufeff]/gu,'').toUpperCase();
+const hashes=new Map(players.map(p=>[p.uid,scryptSync(normalizeCode(p.code),sessionSecret,32)]));
+export function playerForCode(code){
+  if(typeof code!=='string'||code.length>256)return null;
+  const actual=scryptSync(normalizeCode(code),sessionSecret,32);let found=null;
+  for(const player of players)if(timingSafeEqual(actual,hashes.get(player.uid)))found=player;
+  return found;
+}
+export function verifyCode(uid,code){const player=playerForCode(code);return Boolean(player&&player.uid===uid);}

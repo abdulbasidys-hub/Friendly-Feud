@@ -178,3 +178,9 @@ Enable notifications on each device through Home avatar > Profile > Notification
 The server generates VAPID keys once in a server-only Firestore document; no additional Vercel environment variables are needed. Device subscriptions and durable notification events are private server collections. Delivery runs after the API response through Vercel waitUntil, preserving move response speed. No Firebase Functions deployment is needed. OS push delivery still requires testing on both real devices after permission is enabled.
 
 For an authorized chat/leaderboard reset, stop any legacy local SQLite writer and run `node scripts/reset-chat-scores.mjs --confirm-reset`. It backs up chat/results/root data under the private user directory, clears messages and result history, zeros all game totals, and updates chat/score epochs. It preserves profiles, sessions, codes, questions and game states. Use the direct Firestore local-server mode afterward.
+
+## Multi-device sign-in and logout reset
+
+Each player code identifies its account automatically and can be used on any number of devices. Codes ignore case and pasted whitespace. Correct codes remain usable even after failed attempts on a shared network; new logins never revoke other devices. Session cookies have independent device identifiers.
+
+For an explicitly authorized global logout, run `node scripts/reset-logins.mjs --confirm-reset`. It increments the shared session epoch, closes old streams and invalidates all older cookies without changing player codes or game/chat data. Device notification registrations and stale presence records are cleared; already-approved push subscriptions register again after the player logs in. No Vercel environment-variable update is required.

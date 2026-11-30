@@ -4,7 +4,7 @@ import express from 'express';
 import {app as firebaseApp} from '../scripts/cloud.mjs';
 import {getFirestore,FieldValue} from 'firebase-admin/firestore';
 import {createHmac,randomUUID,timingSafeEqual} from 'node:crypto';
-import {players,sessionSecret,verifyCode,credentialPath} from './private-config.mjs';
+import {players,sessionSecret,playerForCode,credentialPath} from './private-config.mjs';
 import {createActions} from '../functions/actions.js';
 import path from 'node:path';
 import {createLiveState} from './live-state.mjs';
@@ -23,8 +23,9 @@ app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.s
 const pair=await root.get();let initialSpace=pair.data();
 if(!pair.exists){initialSpace={members:players.map(p=>p.uid),profiles:Object.fromEntries(players.map(p=>[p.uid,{name:p.name}])),activeMatch:null,lastMatch:null,usedPresets:[],totals:Object.fromEntries(players.map(p=>[p.uid,{wins:0,four:0,tic:0,draws:0}]))};await root.create(initialSpace);}
 else {if(JSON.stringify(pair.data().members)!==JSON.stringify(players.map(p=>p.uid)))throw Error('Existing space membership differs.');}
+const currentSessionEpoch=()=>Number((live?.readSnapshot(space)?.data()||initialSpace)?.sessionEpoch)||0;
 const sign=value=>createHmac('sha256',sessionSecret).update(value).digest('base64url');
-function session(req){try{const cookie=req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith('ff_session='))?.slice(11);if(!cookie)return null;const [value,signature]=cookie.split('.'),expected=sign(value);if(!signature||signature.length!==expected.length||!timingSafeEqual(Buffer.from(signature),Buffer.from(expected)))return null;const {uid}=JSON.parse(Buffer.from(value,'base64url').toString());return players.some(p=>p.uid===uid)?uid:null;}catch{return null;}}
+function session(req){try{const cookie=req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith('ff_session='))?.slice(11);if(!cookie)return null;const [value,signature]=cookie.split('.'),expected=sign(value);if(!signature||signature.length!==expected.length||!timingSafeEqual(Buffer.from(signature),Buffer.from(expected)))return null;const {uid,epoch=0}=JSON.parse(Buffer.from(value,'base64url').toString());return epoch===currentSessionEpoch()&&players.some(p=>p.uid===uid)?uid:null;}catch{return null;}}
 function sessionData(uid){
   const saved=live?.readSnapshot(space)?.data()||initialSpace,profiles=saved?.profiles;
   const cachedMatch=saved?.activeMatch?live?.readSnapshot(space+'/matches/'+saved.activeMatch):null;
@@ -32,7 +33,20 @@ function sessionData(uid){
 }
 app.get('/api/session',(req,res)=>res.json(sessionData(session(req))));
 const attempts=new Map();
-app.post('/api/login',(req,res)=>{const key=req.ip,now=Date.now();let record=attempts.get(key);if(!record||now-record.start>15*60*1000){record={start:now,count:0};attempts.set(key,record);}if(++record.count>12)return res.status(429).json({error:'Too many guesses. Try again in 15 minutes.'});const {uid,code}=req.body;if(!verifyCode(uid,code))return res.status(401).json({error:'That code did not match. Check your private player code.'});attempts.delete(key);const value=Buffer.from(JSON.stringify({uid})).toString('base64url');res.setHeader('Set-Cookie',`ff_session=${value}.${sign(value)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=34560000${req.secure?'; Secure':''}`);res.json(sessionData(uid));});
+app.post('/api/login',(req,res)=>{
+  const player=playerForCode(req.body.code);
+  if(!player){
+    const key=`${req.ip}:${String(req.body.uid||'').slice(0,100)}`,now=Date.now();let record=attempts.get(key);
+    if(!record||now-record.start>15*60*1000){record={start:now,count:0};attempts.set(key,record);}
+    if(attempts.size>1000)for(const [id,value]of attempts)if(now-value.start>15*60*1000)attempts.delete(id);
+    if(++record.count>12)return res.status(429).json({error:'Too many incorrect attempts. Check your player code and try again.'});
+    return res.status(401).json({error:'That code did not match. Check your player code.'});
+  }
+  for(const key of [`${req.ip}:${player.uid}`,`${req.ip}:${String(req.body.uid||'').slice(0,100)}`])attempts.delete(key);
+  const epoch=currentSessionEpoch(),value=Buffer.from(JSON.stringify({uid:player.uid,epoch,device:randomUUID()})).toString('base64url');
+  res.setHeader('Set-Cookie',`ff_session=${value}.${sign(value)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=34560000${req.secure?'; Secure':''}`);
+  res.json(sessionData(player.uid));
+});
 app.use('/api',(req,res,next)=>{req.uid=session(req);if(!req.uid)return res.status(401).json({error:'Choose your name and enter your private code.'});next();});
 const push=createPushService({db,cloud,space});
 app.get('/api/notifications/key',async(req,res)=>{try{res.json({publicKey:await push.publicKey()});}catch{res.status(503).json({error:'Notifications are temporarily unavailable'});}});
@@ -49,14 +63,17 @@ const emit=(res,event,value)=>res.write(`event: ${event}\ndata: ${JSON.stringify
 function broadcastPresence(){for(const c of clients.values())emit(c.res,'presence',presence());}
 app.get('/api/events',(req,res)=>{
   res.setHeader('Content-Type','text/event-stream');res.setHeader('Connection','keep-alive');res.setHeader('X-Accel-Buffering','no');res.flushHeaders();
-  const id=randomUUID(),connection=root.collection('connections').doc(id);clients.set(id,{res,uid:req.uid});for(const [p,docs]of cache)emit(res,'snapshot',{path:p,docs});broadcastPresence();
+  const id=randomUUID(),connection=root.collection('connections').doc(id);clients.set(id,{res,uid:req.uid,epoch:currentSessionEpoch()});for(const [p,docs]of cache)emit(res,'snapshot',{path:p,docs});broadcastPresence();
   const touch=()=>{if(serverless)connection.set({uid:req.uid,seenAt:FieldValue.serverTimestamp()}).catch(()=>{});};touch();
   const heartbeat=setInterval(()=>{res.write(': heartbeat\n\n');touch();},15000);
   const reconnect=serverless?setTimeout(()=>res.end(),45000):null;
   res.on('close',()=>{clearInterval(heartbeat);clearTimeout(reconnect);clients.delete(id);if(serverless)connection.delete().catch(()=>{});broadcastPresence();});
 });
 if(serverless)root.collection('connections').onSnapshot(snapshot=>{remoteConnections=snapshot.docs.map(doc=>doc.data());for(const doc of snapshot.docs)if(Date.now()-(doc.data().seenAt?.toMillis?.()||Date.now())>120000)doc.ref.delete().catch(()=>{});broadcastPresence();},()=>{});
-live=createLiveState({db,root,space,serialize,broadcast:(event,value)=>{for(const c of clients.values())emit(c.res,event,value);}});
+live=createLiveState({db,root,space,serialize,broadcast:(event,value)=>{for(const c of clients.values()){
+  if(event==='document'&&value.path===space&&c.epoch!==(Number(value.doc?.sessionEpoch)||0)){emit(c.res,'session-revoked',{});c.res.end();continue;}
+  emit(c.res,event,value);
+}}});
 const cache=live.cache;
 app.use(express.static(path.resolve('dist'),{index:false,setHeaders:(r,file)=>r.setHeader('Cache-Control',/sw\.js$|manifest\.webmanifest$/.test(file)?'no-cache':'public, max-age=3600')}));
 app.get('/{*path}',(req,res)=>res.sendFile(path.resolve('dist/index.html')));

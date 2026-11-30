@@ -142,3 +142,10 @@ Firebase Hosting shows a holding page; the working app is the Node-backed versio
 - Home now uses staggered player/score rows, omits all lead-by text and the full game catalogue, and offers a current-game brief with live classic-board preview. Opening Home no longer automatically enters an existing match.
 - Passed 87 unit/component tests, seven hosted-adapter integration checks, production build and the phone/desktop browser fixture. Added tests for push recipient isolation, duplicate delivery, expired devices, retryable failures, private VAPID config, authenticated device endpoints, notification taps, old-history suppression, own-action suppression, and Home current-game entry. Updated Home screenshots were visually reviewed.
 - Added an operator-only selective reset with a private backup; it preserves player profiles/sessions and all game/question data. Chat epochs remount loaded chat history so old accumulated messages cannot linger after reset.
+
+## Global login reset and simultaneous devices
+
+- Login resolves the player from the code even when the other player was selected. Code checks normalize case, spaces and invisible clipboard characters. Failed-attempt throttling applies to incorrect codes and cannot lock out a correct code on the same network.
+- Independently signed device cookies permit simultaneous sessions for both players. A shared Firestore session epoch revokes all old cookies and live streams without rotating codes or changing Vercel secrets. Open clients clear their private state on a revocation event.
+- Added an operator-only logout reset that increments the session epoch and clears old presence/push registrations, preserving all profiles and game/chat data.
+- Hosted-mode integration tests verify six simultaneously valid device cookies, account identification despite the wrong picker selection, valid login following fourteen incorrect attempts, stream closure after a global reset, old-cookie rejection and successful new login using unchanged codes. All nine hosted-adapter checks passed. Unit/component tests and the production build also passed; the browser regression fixture remains covered.
