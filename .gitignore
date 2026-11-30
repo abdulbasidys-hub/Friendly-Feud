@@ -31,3 +31,5 @@ backups/
 test-artifacts/
 .test-output.tmp
 .conversation-check.mjs
+
+.notification-ui-check.mjs

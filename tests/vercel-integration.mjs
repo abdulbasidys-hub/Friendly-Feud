@@ -31,5 +31,14 @@ try{
     assert.equal((await cloud.doc(space+'/messages/colour-other').get()).data().color,'#b36bff');
   });
   await check('live events stream through the serverless entrypoint',async()=>{const controller=new AbortController(),response=await fetch('http://127.0.0.1:3103/api/index?__route=events',{headers:{Cookie:cookies[0]},signal:controller.signal});assert.equal(response.headers.get('content-type'),'text/event-stream');const reader=response.body.getReader(),first=await reader.read();assert.ok(new TextDecoder().decode(first.value).includes('event:'));await new Promise(resolve=>setTimeout(resolve,100));await api('call/requestScoreReset',{requestId:'stream-still-live'},1);let received=new TextDecoder().decode(first.value);const timeout=setTimeout(()=>controller.abort(),5000);try{while(!received.includes('stream-still-live')){const chunk=await reader.read();if(chunk.done)break;received+=new TextDecoder().decode(chunk.value);}assert.ok(received.includes('stream-still-live'),'Stream stopped when the request body completed');await api('call/respondScoreReset',{resetId:'stream-still-live',accept:false,requestId:'keep-stream-scores'});}finally{clearTimeout(timeout);controller.abort();}});
+  await check('notification setup is authenticated, keeps private keys server-only and scopes device removal to its owner',async()=>{
+    const anon=await fetch('http://127.0.0.1:3103/api/index?__route=notifications/key');assert.equal(anon.status,401);
+    const key=(await api('notifications/key')).body;assert.equal(typeof key.publicKey,'string');assert.equal(key.publicKey.length,87);assert.equal(key.privateKey,undefined);
+    const subscription={endpoint:'https://fcm.googleapis.com/fcm/send/isolated-fixture',keys:{p256dh:Buffer.alloc(65,4).toString('base64url'),auth:Buffer.alloc(16,1).toString('base64url')}};
+    await api('notifications/subscribe',{subscription});let docs=await cloud.doc(space).collection('pushSubscriptions').get();assert.equal(docs.size,1);assert.equal(docs.docs[0].data().uid,members[0]);
+    await api('notifications/unsubscribe',{endpoint:subscription.endpoint},1);assert.equal((await cloud.doc(space).collection('pushSubscriptions').get()).size,1);
+    await api('notifications/unsubscribe',{endpoint:subscription.endpoint});assert.equal((await cloud.doc(space).collection('pushSubscriptions').get()).size,0);
+    const before=(await cloud.doc(space).collection('notificationEvents').get()).size;await api('call/sendMessage',{text:'Vercel isolated test',requestId:'message'});assert.equal((await cloud.doc(space).collection('notificationEvents').get()).size,before);
+  });
   console.log(`${checks} Vercel integration checks passed`);
 }finally{child.kill();await cloud.terminate();}

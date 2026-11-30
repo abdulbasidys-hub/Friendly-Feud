@@ -170,3 +170,11 @@ References: [Vercel Node functions](https://vercel.com/docs/functions/runtimes/n
 ## Startup and profiles
 
 Session and login responses include the authenticated room snapshot, so the home screen does not wait for another data request. Game room code and the Word Hunt dictionary load only when needed; fonts are served locally with font-display swap. Player One uses the supplied Nightfall photo. Loading uses a subtle orbiting X/O mark with reduced-motion support.
+
+## Notifications and selective reset
+
+Enable notifications on each device through Home avatar > Profile > Notifications. On iPhone/iPad, add the app to the Home Screen and launch it there first. Permission must be granted on the device. The app shows foreground activity banners, and Web Push provides background message/move alerts. Notification taps open Chat or the matching game.
+
+The server generates VAPID keys once in a server-only Firestore document; no additional Vercel environment variables are needed. Device subscriptions and durable notification events are private server collections. Delivery runs after the API response through Vercel waitUntil, preserving move response speed. No Firebase Functions deployment is needed. OS push delivery still requires testing on both real devices after permission is enabled.
+
+For an authorized chat/leaderboard reset, stop any legacy local SQLite writer and run `node scripts/reset-chat-scores.mjs --confirm-reset`. It backs up chat/results/root data under the private user directory, clears messages and result history, zeros all game totals, and updates chat/score epochs. It preserves profiles, sessions, codes, questions and game states. Use the direct Firestore local-server mode afterward.

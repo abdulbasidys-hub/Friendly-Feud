@@ -1,3 +1,4 @@
+import {queueNotification} from './notification-events.js';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { newBoard, applyMove } from './game.js';
 import { questions } from './questions.js';
@@ -51,7 +52,7 @@ const startMatch = callable(async (data, uid) => db.runTransaction(async tx => {
   const pairChanges={activeMatch:ref.id,matchRevision:(pair.matchRevision||0)+1};
   tx.update(root, pairChanges); tx.create(requestRef, {id:ref.id}); return {id:ref.id,match:{...match,id:ref.id},pairChanges};
 }));
-function publicMatch(match,id){if(!match)return null;const value={id};for(const key of ['game','creator','starter','turn','board','state','moveNumber','revision','status','winner','winningLine','endVotes','endRequestId'])if(match[key]!==undefined)value[key]=match[key];return value;}
+function publicMatch(match,id){if(!match)return null;const value={id};for(const key of ['game','creator','starter','turn','board','state','moveNumber','lastActor','revision','status','winner','winningLine','endVotes','endRequestId'])if(match[key]!==undefined)value[key]=match[key];return value;}
 const readPrivateGame=callable(async(data,uid)=>{
   const ref=root.collection('matches').doc(id(data.matchId)),[matchDoc,secretDoc]=await db.getAll(ref,root.collection('gameSecrets').doc(ref.id)),match=matchDoc.data(),secret=secretDoc.data()||{};
   if(!match)fail('Game not found.');
@@ -70,7 +71,7 @@ const makeMove = callable(async (data, uid) => {if(options.tryFastMove){const fa
   if (!match || pair.activeMatch !== ref.id || (data.moveNumber !== match.moveNumber&&!(parallel&&Number.isInteger(data.moveNumber)&&data.moveNumber<match.moveNumber))) fail('The board changed. Check the current turn.');
   if(match.endVotes?.length)fail('Respond to the end-match request before playing.');
   let result,nextSecret; try {if(['four','tic'].includes(match.game))result=applyMove(match,uid,data.position);else{const next=applyExtraMove(match,uid,data.position,pair.members,hidden.data());result=next.update;nextSecret=next.secret;}} catch (e) {fail(e.message);}
-  const update = {...result, moveNumber:match.moveNumber + 1,revision:(match.revision??match.moveNumber)+1, turn:result.turn || pair.members.find(x => x !== uid)};
+  const update = {...result, moveNumber:match.moveNumber + 1,lastActor:uid,revision:(match.revision??match.moveNumber)+1, turn:result.turn || pair.members.find(x => x !== uid)};
   let pairChanges;
   if (result.status !== 'active') {
     update.finishedAt = stamp();
@@ -81,7 +82,8 @@ const makeMove = callable(async (data, uid) => {if(options.tryFastMove){const fa
     tx.create(root.collection('results').doc(ref.id), {scoreEpoch:pair.scoreEpoch||0,game:match.game, status:result.status, winner:result.winner, finishedAt:stamp()});
   }
   if(result.status!=='active')tx.delete(secretRef);else if(nextSecret&&hidden.exists)tx.set(secretRef,nextSecret);
-  tx.update(ref, update); tx.create(requestRef, {ok:true}); return {ok:true,match:publicMatch({...match,...update},ref.id),...(pairChanges?{pairChanges}:{})};
+  const notificationId=queueNotification(tx,root,pair,uid,{type:'move',id:ref.id+'-'+update.moveNumber,matchId:ref.id,game:match.game},stamp);
+  tx.update(ref, update); tx.create(requestRef, {ok:true,notificationId}); return {ok:true,notificationId,match:publicMatch({...match,...update},ref.id),...(pairChanges?{pairChanges}:{})};
 });});
 function finishAbandoned(tx,ref,match,pair,votes){
   const update={status:'abandoned',endVotes:votes,endRequestId:null,revision:(match.revision??match.moveNumber)+1,finishedAt:stamp()};
@@ -130,12 +132,14 @@ const sendMessage = callable(async (data, uid) => {
   const ref = root.collection('messages').doc(id(data.requestId)), body = text(data.text,4000);
   return db.runTransaction(async tx => {
     const existing = await tx.get(ref);
+    let notificationId;
     if (!existing.exists){
       const pair=(await tx.get(root)).data(),selected=pair.profiles?.[uid]?.color;
       const color=typeof selected==='string'&&/^#[0-9a-fA-F]{6}$/.test(selected)?selected.toLowerCase():uid==='friend-two'?'#b36bff':'#ffbd35';
       tx.create(ref,{text:body,sender:uid,color,createdAt:stamp()});
+      notificationId=queueNotification(tx,root,pair,uid,{type:'message',id:ref.id},stamp);
     }
-    return {ok:true};
+    return {ok:true,notificationId:notificationId||'message-'+ref.id};
   });
 });
 const askQuestion = callable(async (data, uid) => db.runTransaction(async tx => {

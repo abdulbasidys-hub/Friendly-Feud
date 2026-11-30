@@ -5,6 +5,10 @@
 .message-group p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.4;margin:0}
 .message-group p+p{margin-top:4px}
 .message-group[data-message-color]>strong,.message-group[data-message-color]>p{color:var(--message-ink)}
+.notification-settings{margin-top:18px;padding:22px;background:#fff;border:1px solid #e1e8de;border-radius:16px}
+.notification-settings>div{display:flex;align-items:center;gap:8px}.notification-settings p{font-size:13px;color:#647368;margin:8px 0 14px}.notification-settings small{display:block;font-size:12px;margin-top:10px;color:#447451}
+.activity-notice{position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:90;display:flex;align-items:center;width:min(430px,calc(100% - 24px));padding:9px;background:#fff;border:1px solid #dce6dc;border-radius:18px;box-shadow:0 8px 32px #163b2b25}
+.activity-open{display:flex;align-items:center;gap:12px;background:transparent;text-align:left;padding:4px 7px;flex:1;min-width:0;color:#294a38}.activity-open>span{flex:1;min-width:0}.activity-open strong,.activity-open span>span{display:block;overflow-wrap:anywhere}.activity-open strong{font-size:13px}.activity-open span>span{font-size:12px;margin-top:3px;color:#6d7e70}.activity-dismiss{background:transparent;padding:8px;color:#6d7e70}
 .home-messages{display:flex;flex-direction:column;gap:7px}
 .home-messages>.message-group{background:#edf2eb;min-width:0;display:block}
 .home-messages>.message-group.mine{background:#f2e8de}
