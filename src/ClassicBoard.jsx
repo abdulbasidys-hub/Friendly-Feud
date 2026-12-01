@@ -1,11 +1,11 @@
 import React,{useState,useRef} from 'react';
 import {X,Circle} from 'lucide-react';
 import {applyMove} from '../functions/game.js';
-import {playSound} from './sound';
+import {playSound,markLocalMove,consumeLocalMove} from './sound';
 export function ClassicBoard({match,uid,color,name,busy,onMove}){
   const [pending,setPending]=useState(null),locked=useRef(false),boardRef=useRef(null),four=match.game==='four';
   const preview=Boolean(pending)&&pending.id===match.id&&pending?.base===match.moveNumber&&match.status==='active',board=preview?pending.board:match.board,enabled=!busy&&!pending&&match.status==='active'&&match.turn===uid;
-  async function play(position){if(locked.current||!enabled)return;let next;try{next=applyMove(match,uid,position);}catch{return;}locked.current=true;setPending({id:match.id,base:match.moveNumber,board:next.board});playSound(four?'drop':'move');try{await onMove(position);}finally{locked.current=false;setPending(null);}}
+  async function play(position){if(locked.current||!enabled)return;let next;try{next=applyMove(match,uid,position);}catch{return;}locked.current=true;setPending({id:match.id,base:match.moveNumber,board:next.board});markLocalMove(match.id,match.moveNumber+1);playSound(four?'drop':'move');try{const result=await onMove(position);if(!result?.ok)consumeLocalMove(match.id,match.moveNumber+1);}finally{locked.current=false;setPending(null);}}
   function highlight(event){const column=event.target.closest?.('[data-column]')?.dataset.column;if(four&&column!==undefined&&boardRef.current)boardRef.current.dataset.hoverColumn=column;}
   return <><div ref={boardRef} className={`board ${match.game} colorful-board ${preview?'saving-move':''}`} style={{'--active-disc':color(match.turn)}} aria-busy={Boolean(pending)} onPointerMove={highlight} onFocusCapture={highlight} onPointerLeave={()=>{if(boardRef.current)delete boardRef.current.dataset.hoverColumn;}}><div className="board-cells">{board.map((owner,index)=>{
     const column=index%7,disabled=!enabled||(four?Boolean(board[column]):Boolean(owner));

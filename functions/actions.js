@@ -1,3 +1,4 @@
+import {recordMatchFrame} from './match-history.js';
 import {queueNotification} from './notification-events.js';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { newBoard, applyMove } from './game.js';
@@ -47,7 +48,7 @@ const startMatch = callable(async (data, uid) => db.runTransaction(async tx => {
   if(data.game==='dots'&&data.dotsSize!==undefined&&![4,5,6].includes(data.dotsSize))fail('Choose 4 by 4, 5 by 5, or 6 by 6 boxes.','invalid-argument');
   const extra=['four','tic'].includes(data.game)?{}:newGame(data.game,data.game==='wordguess'?uid:starter,pair.members,{dotsSize:data.dotsSize});
   const match={game:data.game,creator:uid, starter, turn:data.game==='wordguess'?uid:starter, board:['four','tic'].includes(data.game)?newBoard(data.game):[],state:extra.state||null, moveNumber:0,revision:0, status:'active', winner:null, winningLine:[], endVotes:[]};
-  tx.create(ref, {...match,createdAt:stamp()});
+  tx.create(ref, {...match,createdAt:stamp()});recordMatchFrame(tx,root,ref.id,match,stamp);
   if(extra.secret)tx.create(root.collection('gameSecrets').doc(ref.id),extra.secret);
   const pairChanges={activeMatch:ref.id,matchRevision:(pair.matchRevision||0)+1};
   const notificationId=queueNotification(tx,root,pair,uid,{type:'challenge',id:ref.id,matchId:ref.id,game:match.game},stamp);
@@ -88,6 +89,7 @@ const makeMove = callable(async (data, uid) => {try{if(options.tryFastMove){cons
     if(found)tx.create(ref.collection('attempts').doc(data.requestId),{uid,word,correct:true,score:found.score,createdAt:stamp()});
   }
   const notificationId=queueNotification(tx,root,pair,uid,{type:'move',id:ref.id+'-'+update.moveNumber,matchId:ref.id,game:match.game,turn:update.turn,status:update.status},stamp);
+  recordMatchFrame(tx,root,ref.id,{...match,...update},stamp);
   tx.update(ref, update); tx.create(requestRef, {ok:true,notificationId}); return {ok:true,notificationId,match:publicMatch({...match,...update},ref.id),...(pairChanges?{pairChanges}:{})};
 });}catch(error){
   if(typeof data.position?.word==='string'&&data.position.word.length<=100&&/^[a-zA-Z0-9_-]{1,100}$/.test(data.matchId||'')&&/^[a-zA-Z0-9_-]{1,100}$/.test(data.requestId||'')){
@@ -95,8 +97,13 @@ const makeMove = callable(async (data, uid) => {try{if(options.tryFastMove){cons
   }
   throw error;
 }});
-function finishAbandoned(tx,ref,match,pair,votes){
+function finishAbandoned(tx,ref,match,pair,votes,secret={}){
   const update={status:'abandoned',endVotes:votes,endRequestId:null,revision:(match.revision??match.moveNumber)+1,finishedAt:stamp()};
+  if(match.game==='wordguess'&&secret.word)update.state={...match.state,answer:secret.word,phase:'finished'};
+  if(match.game==='twenty'&&secret.answer)update.state={...match.state,answer:secret.answer,phase:'finished'};
+  if(match.game==='rps'&&Object.keys(secret.choices||{}).length)update.state={...match.state,finalChoices:secret.choices};
+  if(match.game==='scramble'&&secret.words?.[match.state.round-1])update.state={...match.state,history:[...(match.state.history||[]),{round:match.state.round,word:secret.words[match.state.round-1],scrambled:match.state.scrambled,answers:secret.answers||{},unfinished:true}]};
+  recordMatchFrame(tx,root,ref.id,{...match,...update},stamp);
   const pairChanges={activeMatch:null,lastMatch:ref.id,lastStarter:match.starter,matchRevision:(pair.matchRevision||0)+1};
   tx.update(ref,update);tx.update(root,pairChanges);tx.delete(root.collection('gameSecrets').doc(ref.id));
   tx.create(root.collection('results').doc(ref.id),{scoreEpoch:pair.scoreEpoch||0,game:match.game,status:'abandoned',winner:null,finishedAt:stamp()});
@@ -104,11 +111,11 @@ function finishAbandoned(tx,ref,match,pair,votes){
 }
 const endMatch=callable(async(data,uid)=>db.runTransaction(async tx=>{
   const ref=root.collection('matches').doc(id(data.matchId)),receipt=data.requestId?root.collection('requests').doc(id(data.requestId)):null;
-  const [p,m,prior]=await tx.getAll(root,ref,...(receipt?[receipt]:[])),pair=p.data(),match=m.data();
+  const [p,m,hidden,prior]=await tx.getAll(root,ref,root.collection('gameSecrets').doc(ref.id),...(receipt?[receipt]:[])),pair=p.data(),match=m.data();
   if(!match||match.status!=='active'||prior?.exists)return {ok:true,match:publicMatch(match,ref.id)};
   if(pair.activeMatch!==ref.id)fail('This match is no longer active.');
   const votes=[...new Set([...(match.endVotes||[]),uid])];let result;
-  if(votes.length===2)result=finishAbandoned(tx,ref,match,pair,votes);
+  if(votes.length===2)result=finishAbandoned(tx,ref,match,pair,votes,hidden.data());
   else if(match.endVotes?.includes(uid))result={ok:true,match:publicMatch(match,ref.id)};
   else {const update={endVotes:votes,endRequestId:data.requestId||`end-${uid}-${(match.revision??match.moveNumber)+1}`,revision:(match.revision??match.moveNumber)+1};tx.update(ref,update);result={ok:true,match:publicMatch({...match,...update},ref.id)};}
   if(receipt)tx.create(receipt,{ok:true});return result;
@@ -116,12 +123,12 @@ const endMatch=callable(async(data,uid)=>db.runTransaction(async tx=>{
 const respondEndMatch=callable(async(data,uid)=>db.runTransaction(async tx=>{
   if(typeof data.accept!=='boolean')fail('Choose whether to end or continue.','invalid-argument');
   const ref=root.collection('matches').doc(id(data.matchId)),receipt=data.requestId?root.collection('requests').doc(id(data.requestId)):null;
-  const [p,m,prior]=await tx.getAll(root,ref,...(receipt?[receipt]:[])),pair=p.data(),match=m.data();
+  const [p,m,hidden,prior]=await tx.getAll(root,ref,root.collection('gameSecrets').doc(ref.id),...(receipt?[receipt]:[])),pair=p.data(),match=m.data();
   if(!match||match.status!=='active'||prior?.exists)return {ok:true,match:publicMatch(match,ref.id)};
   if(pair.activeMatch!==ref.id||match.endVotes?.length!==1||match.endVotes[0]===uid)fail('Only the other player can answer this request.');
   if(data.endRequestId!==(match.endRequestId||`legacy-${match.revision??match.moveNumber}`))fail('That end-match request is no longer pending.');
   let result;
-  if(data.accept)result=finishAbandoned(tx,ref,match,pair,[match.endVotes[0],uid]);
+  if(data.accept)result=finishAbandoned(tx,ref,match,pair,[match.endVotes[0],uid],hidden.data());
   else{const update={endVotes:[],endRequestId:null,revision:(match.revision??match.moveNumber)+1};tx.update(ref,update);result={ok:true,match:publicMatch({...match,...update},ref.id)};}
   if(receipt)tx.create(receipt,{ok:true});return result;
 }));

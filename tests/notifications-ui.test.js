@@ -19,5 +19,7 @@ test('live activity ignores loaded history and own actions, but alerts for the o
     await act(()=>renderer.root.findByProps({className:'activity-open'}).props.onClick());assert.equal(opened.screen,'chat');assert.equal(renderer.toJSON(),null);
     props={...props,messages:[{id:'own',sender:'a',createdAt:{toMillis:()=>Date.now()+1}}],match:{...props.match,moveNumber:2,lastActor:'a'}};await act(()=>renderer.update(React.createElement(Harness,props)));assert.equal(renderer.toJSON(),null);
     props={...props,match:{...props.match,moveNumber:3,lastActor:'b',turn:'b'}};await act(()=>renderer.update(React.createElement(Harness,props)));await act(()=>renderer.root.findByProps({className:'activity-open'}).props.onClick());assert.equal(opened.screen,'match');assert.equal(opened.matchId,'game');
+    props={...props,currentGameId:'game',match:{...props.match,moveNumber:4,lastActor:'b'}};await act(()=>renderer.update(React.createElement(Harness,props)));assert.equal(renderer.toJSON(),null,'No move banner while looking at the same game');
+    props={...props,currentGameId:null,match:{...props.match,moveNumber:5,lastActor:'b'}};await act(()=>renderer.update(React.createElement(Harness,props)));assert.equal(renderer.root.findByType('strong').children[0],'D','A move can notify while elsewhere in the app');
   }finally{if(renderer)await act(()=>renderer.unmount());Object.assign(globalThis,saved);await unlink(file);}
 });

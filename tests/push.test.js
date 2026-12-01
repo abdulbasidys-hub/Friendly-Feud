@@ -7,7 +7,7 @@ function fixture(){
   const values=new Map();let queue=Promise.resolve();
   const doc=path=>({path,id:path.split('/').at(-1),collection:name=>collection(path+'/'+name),async get(){return {exists:values.has(path),data:()=>values.get(path)};},async set(value){values.set(path,value);},async update(value){values.set(path,{...values.get(path),...value});},async delete(){values.delete(path);}});
   const collection=path=>({doc:id=>doc(path+'/'+id),where:(key,operator,value)=>({get:async()=>{const docs=[...values].filter(([p,data])=>p.startsWith(path+'/')&&data[key]===value).map(([p,data])=>({data:()=>data,ref:doc(p)}));return {empty:docs.length===0,docs};}})});
-  const db={doc,runTransaction(fn){const task=queue.then(()=>fn({get:ref=>ref.get(),create:(ref,value)=>{assert(!values.has(ref.path));values.set(ref.path,value);},update:(ref,value)=>ref.update(value),delete:ref=>ref.delete()}));queue=task.catch(()=>{});return task;}};
+  const db={doc,runTransaction(fn){const task=queue.then(()=>fn({get:ref=>ref.get(),create:(ref,value)=>{assert(!values.has(ref.path));values.set(ref.path,value);},set:(ref,value)=>ref.set(value),update:(ref,value)=>ref.update(value),delete:ref=>ref.delete()}));queue=task.catch(()=>{});return task;}};
   return {db,values};
 }
 const subscription=(id='device')=>({endpoint:'https://fcm.googleapis.com/fcm/send/'+id,keys:{p256dh:Buffer.alloc(65,4).toString('base64url'),auth:Buffer.alloc(16,1).toString('base64url')}});
@@ -49,4 +49,20 @@ test('Web Push requests use valid VAPID authorization and encrypt message conten
   const sub={endpoint:'https://fcm.googleapis.com/fcm/send/encryption-fixture',keys:{p256dh:ecdh.getPublicKey().toString('base64url'),auth:randomBytes(16).toString('base64url')}},payload=JSON.stringify({title:'Friend',body:'Your turn'});
   const request=generateRequestDetails(sub,payload,{vapidDetails:{subject:'https://friendlyfeud.vercel.app',...generateVAPIDKeys()},TTL:300,urgency:'high'});
   assert(Buffer.isBuffer(request.body));assert(!request.body.includes(Buffer.from(payload)));assert.equal(request.headers['Content-Encoding'],'aes128gcm');assert(request.headers.Authorization.startsWith('vapid '));
+});
+
+test('visible devices use in-app notifications and background devices receive system pushes',async()=>{
+  const {db,values}=fixture(),sent=[];const service=createPushService({db,send:async(sub,payload)=>sent.push(JSON.parse(payload))}),sub=subscription('visibility');
+  await service.subscribe('b',sub,true);
+  const createEvent=async id=>{await db.doc('spaces/our-space/notificationEvents/'+id).set({recipient:'b',title:'Friend',body:'Your turn',url:'/?screen=match',status:'pending'});};
+  await createEvent('move-visible');await service.deliver('move-visible');assert.equal(sent.length,0);assert.equal(values.get('spaces/our-space/notificationEvents/move-visible').status,'in-app');assert.deepEqual(await service.testDevice('b',sub.endpoint),{foreground:true});assert.equal(sent.length,0);
+  assert.equal(await service.activity('a',sub.endpoint,false),false);await service.deliver('move-visible');assert.equal(sent.length,0);
+  await service.activity('b',sub.endpoint,false);await createEvent('move-background');await service.deliver('move-background');assert.equal(sent.length,1);
+  await service.activity('b',sub.endpoint,true);const device=[...values].find(([key])=>key.includes('/pushSubscriptions/'));device[1].foregroundUntil=Date.now()-1;await createEvent('move-stale');await service.deliver('move-stale');assert.equal(sent.length,2,'Expired presence must not suppress background alerts indefinitely');
+});
+
+test('late heartbeat and registration requests cannot overwrite a newer foreground/background transition',async()=>{
+  const {db,values}=fixture(),service=createPushService({db,send:async()=>{}}),sub=subscription('ordered'),now=Date.now();
+  await service.subscribe('b',sub,true,now);assert.equal(await service.activity('b',sub.endpoint,false,now+2),true);assert.equal(await service.activity('b',sub.endpoint,true,now+1),false);await service.subscribe('b',sub,true,now+1);
+  const device=[...values].find(([key])=>key.includes('/pushSubscriptions/'))[1];assert.equal(device.foreground,false);assert.equal(device.activityAt,now+2);
 });

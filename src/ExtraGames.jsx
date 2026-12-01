@@ -9,16 +9,16 @@ import {TwentyQuestions} from './TwentyQuestions';
 function useDraft(key){const [value,setValue]=useState(()=>localStorage.getItem(key)||'');function update(next){setValue(next);if(next)localStorage.setItem(key,next);else localStorage.removeItem(key);}return [value,update];}
 
 function Points({state,members,player,game,color}){return <div className="game-points">{members.map(uid=><div key={uid} style={{borderColor:color(uid)}}><strong>{player(uid)}</strong><span>{game==='darts'?state.remaining[uid]:game==='dots'?state.boxes.filter(owner=>owner===uid).length:state.points?.[uid]??0}<small>{game==='darts'?'remaining':game==='dots'?'boxes':'points'}</small></span></div>)}</div>;}
-export function ExtraGame({match,uid,members,player,name,color=defaultColor,busy,onMove}){
+export function ExtraGame({match,uid,members,player,name,color=defaultColor,busy,onMove,replayTime}){
   const info=gameInfo(match.game),state=match.state,disabled=busy||match.status!=='active';
   return <section className={`extra-game game-${match.game}`} style={{'--game-player-color':color(uid),'--game-player-ink':colorInk(color(uid))}}><details className="game-rules"><summary>How to play</summary><p>{info.rules}</p></details>{match.game!=='dots'&&(state.points||state.remaining)?<Points color={color} state={state} game={match.game} members={members} player={player}/>:null}
     {match.game==='twenty'&&<TwentyQuestions key={match.id} match={match} uid={uid} members={members} color={color} name={name} disabled={disabled} onMove={onMove}/>}
     {match.game==='rps'&&<Rps match={match} uid={uid} members={members} player={player} disabled={disabled} onMove={onMove}/>}
     {match.game==='scramble'&&<Scramble key={match.id} match={match} uid={uid} members={members} player={player} disabled={disabled} onMove={onMove}/>}
-    {match.game==='dots'&&<Dots members={members} player={player} name={name} color={color} match={match} uid={uid} disabled={disabled||(match.turn!==uid&&state.mode!=='timed')} onMove={onMove}/>}
-    {['archery','darts'].includes(match.game)&&<ThrowGame match={match} uid={uid} color={color} disabled={disabled||(match.turn!==uid&&state.mode!=='timed')} onMove={onMove}/>}
-    {match.game==='pool'&&<Pool color={color} key={match.id} match={match} uid={uid} members={members} player={player} disabled={disabled||(match.turn!==uid&&state.mode!=='timed')} onMove={onMove}/>}
-    {match.game==='hunt'&&<Hunt key={match.id} match={match} uid={uid} player={player} disabled={disabled||(match.turn!==uid&&state.mode!=='timed')} onMove={onMove}/>}
+    {match.game==='dots'&&<Dots members={members} player={player} name={name} color={color} match={match} uid={uid} disabled={disabled||(match.turn!==uid&&state.mode!=='timed')} onMove={onMove} replayTime={replayTime}/>}
+    {['archery','darts'].includes(match.game)&&<ThrowGame match={match} uid={uid} color={color} disabled={disabled||(match.turn!==uid&&state.mode!=='timed')} onMove={onMove} replayTime={replayTime}/>}
+    {match.game==='pool'&&<Pool color={color} key={match.id} match={match} uid={uid} members={members} player={player} disabled={disabled||(match.turn!==uid&&state.mode!=='timed')} onMove={onMove} replayTime={replayTime}/>}
+    {match.game==='hunt'&&<Hunt key={match.id} match={match} uid={uid} player={player} disabled={disabled||(match.turn!==uid&&state.mode!=='timed')} onMove={onMove} replayTime={replayTime}/>}
   </section>;
 }
 function Rps({match,uid,members,player,disabled,onMove}){
@@ -52,9 +52,9 @@ function LegacyHunt({match,uid,player,disabled,onMove}){
 }
 
 function Hunt(props){return props.match.state.mode==='timed'?<TimedHunt {...props}/>:<LegacyHunt {...props}/>;}
-function TimedHunt({match,uid,player,disabled,onMove}){
-  const s=match.state,[path,setPath]=useState([]),[now,setNow]=useState(Date.now),[feedback,setFeedback]=useState(''),[typed,setTyped]=useState(''),drag=useRef(false),selected=useRef([]),lock=useRef(false),finished=useRef(false),started=s.started[uid],left=started?Math.max(0,Math.ceil((started+80000-now)/1000)):80,active=Boolean(started)&&left>0&&!s.finished.includes(uid)&&!disabled;
-  useEffect(()=>{if(!started)return;const interval=setInterval(()=>setNow(Date.now()),250);return()=>clearInterval(interval);},[started]);
+function TimedHunt({match,uid,player,disabled,onMove,replayTime}){
+  const s=match.state,[path,setPath]=useState([]),[now,setNow]=useState(Date.now),[feedback,setFeedback]=useState(''),[typed,setTyped]=useState(''),drag=useRef(false),selected=useRef([]),lock=useRef(false),finished=useRef(false),started=s.started[uid],left=started?Math.max(0,Math.ceil((started+80000-(replayTime??now))/1000)):80,active=Boolean(started)&&left>0&&!s.finished.includes(uid)&&!disabled;
+  useEffect(()=>{if(!started||replayTime!==undefined||match.status!=='active')return;const interval=setInterval(()=>setNow(Date.now()),250);return()=>clearInterval(interval);},[started,replayTime,match.status]);
   useEffect(()=>{if(started&&left===0&&!s.finished.includes(uid)&&!disabled&&!finished.current){finished.current=true;Promise.resolve(onMove({type:'finish'})).finally(()=>{finished.current=false;});}},[left,started,disabled,s.finished]);
   function tile(index){if(!active)return;const list=selected.current;if(list.at(-1)===index)return;if(list.at(-2)===index){selected.current=list.slice(0,-1);setPath(selected.current);return;}if(list.includes(index))return;const last=list.at(-1);if(last!==undefined&&(Math.abs(last%4-index%4)>1||Math.abs(Math.floor(last/4)-Math.floor(index/4))>1))return;selected.current=[...list,index];setPath(selected.current);}
   async function claim(word){selected.current=[];setPath([]);if(word.length<3||!active||lock.current)return;lock.current=true;setFeedback('');try{const result=await onMove({word});if(result?.ok){setFeedback(`Found ${word.toUpperCase()}!`);setTyped('');}}finally{lock.current=false;}}

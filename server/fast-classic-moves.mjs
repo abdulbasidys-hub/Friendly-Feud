@@ -1,3 +1,4 @@
+import {recordMatchFrame} from '../functions/match-history.js';
 import {queueNotification} from '../functions/notification-events.js';
 import {applyMove} from '../functions/game.js';
 const validId=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(value);
@@ -24,6 +25,7 @@ export function createFastClassicMoves({db,root,space,readSnapshot,confirmSnapsh
     batch.create(root.collection('requests').doc(data.requestId),{ok:true,notificationId:'move-'+data.matchId+'-'+update.moveNumber});
     if(pairChanges){batch.update(root,pairChanges,{lastUpdateTime:pairSnapshot.updateTime});batch.create(root.collection('results').doc(data.matchId),{scoreEpoch:pair.scoreEpoch||0,game:match.game,status:result.status,winner:result.winner,finishedAt:stamp()});}
     const notificationId=queueNotification(batch,root,pair,uid,{type:'move',id:data.matchId+'-'+update.moveNumber,matchId:data.matchId,game:match.game,turn:update.turn,status:update.status},stamp);
+    recordMatchFrame(batch,root,data.matchId,{...match,...update},stamp);
     let writes;try{writes=await batch.commit();}catch(error){if([6,9,10,'already-exists','failed-precondition','aborted'].includes(error.code))return null;throw error;}
     const confirmed={...match,...update,...(update.finishedAt?{finishedAt:writes[0].writeTime}:{})},response={ok:true,notificationId,match:packet(confirmed,data.matchId),...(pairChanges?{pairChanges}:{})};
     confirmSnapshot(path,confirmed,writes[0].writeTime);if(pairChanges)confirmSnapshot(space,{...pair,...pairChanges},writes[0].writeTime);

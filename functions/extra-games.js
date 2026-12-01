@@ -65,12 +65,12 @@ export function applyExtraMove(match,uid,move,members,secret={}){
   }
   if(match.game==='rps'){
     if(!['rock','paper','scissors'].includes(move.choice))throw Error('Choose rock, paper, or scissors.');if(state.submitted.includes(uid))throw Error('Your choice is already locked.');hidden.choices[uid]=move.choice;state.submitted.push(uid);
-    if(state.submitted.length===2){const [a,b]=members,choices=hidden.choices,winner=choices[a]===choices[b]?null:({rock:'scissors',paper:'rock',scissors:'paper'}[choices[a]]===choices[b]?a:b);if(winner)state.points[winner]++;state.lastRound={choices,winner,round:state.round};state.round++;state.submitted=[];hidden.choices={};const done=winner&&state.points[winner]>=3;return {update:finish(state,other,done?winner:null,Boolean(done)),secret:hidden};}
+    if(state.submitted.length===2){const [a,b]=members,choices=hidden.choices,winner=choices[a]===choices[b]?null:({rock:'scissors',paper:'rock',scissors:'paper'}[choices[a]]===choices[b]?a:b);if(winner)state.points[winner]++;state.lastRound={choices,winner,round:state.round};state.history=[...(state.history||[]),state.lastRound];state.round++;state.submitted=[];hidden.choices={};const done=winner&&state.points[winner]>=3;return {update:finish(state,other,done?winner:null,Boolean(done)),secret:hidden};}
     return {update:finish(state,other),secret:hidden};
   }
   if(match.game==='scramble'){
     if(typeof move.guess!=='string'||move.guess.length>40)throw Error('Enter a word or pass.');if(state.submitted.includes(uid))throw Error('Your answer is already locked.');hidden.answers[uid]=clean(move.guess);state.submitted.push(uid);
-    if(state.submitted.length===2){const word=hidden.words[state.round-1];for(const member of members)if(hidden.answers[member]===word)state.points[member]++;state.lastRound={word,answers:hidden.answers,round:state.round};state.history=[...(state.history||[]),state.lastRound];const done=state.round===5;state.round++;state.submitted=[];hidden.answers={};if(!done)state.scrambled=shuffle(hidden.words[state.round-1]);return {update:finish(state,other,done?leader(state.points,members):null,done),secret:hidden};}
+    if(state.submitted.length===2){const word=hidden.words[state.round-1];for(const member of members)if(hidden.answers[member]===word)state.points[member]++;state.lastRound={word,answers:hidden.answers,round:state.round,scrambled:state.scrambled};state.history=[...(state.history||[]),state.lastRound];const done=state.round===5;state.round++;state.submitted=[];hidden.answers={};if(!done)state.scrambled=shuffle(hidden.words[state.round-1]);return {update:finish(state,other,done?leader(state.points,members):null,done),secret:hidden};}
     return {update:finish(state,other),secret:hidden};
   }
   if(match.game==='dots'){

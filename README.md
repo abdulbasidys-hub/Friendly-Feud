@@ -195,4 +195,16 @@ Games > Game history loads completed matches on demand. Word Game shows saved gu
 
 Notification setup now recovers approved device subscriptions after login and reports registration failures. Home offers Enable notifications, while Profile includes a device-specific test notification. Challenges, messages and turn changes create durable push events. The Vercel request lifecycle awaits scheduled work after sending the response, including client disconnects; temporary push-service failures are retried once and recorded privately. Physical device delivery still needs permission and device acceptance; automated tests exercise registration, payload encryption, service-worker handling and mocked delivery, not a real iPhone lock screen.
 
-The visible in-game preview is one full-width row containing only the most recent message. Tapping anywhere on it opens the fixed-header chat dialog. It keeps the message's saved colour and truncates long text to one line. The server retains its existing small preview cache internally.
+The visible in-game preview is one content-sized chat bubble containing only the most recent message. Tapping the bubble opens the fixed-header chat dialog. It keeps the message's saved colour, uses chat-bubble styling and has no expand arrow; long previews are limited to two lines. The server retains its existing small preview cache internally.
+
+## Full saved-game pages and foreground notifications
+
+History entries contain only the game name. Selecting one opens the same GameRoom and game components in a read-only route, with the saved board, hints, keyboard feedback, scores and result. Hints & game data exposes all saved guesses/answers and round data. Future matches capture an initial public-state frame and each accepted move atomically; a timeline slider reviews these states without making game actions. Timed Word Hunt uses the saved frame time. Older matches without frames fall back to their actual saved final state; missing historical moves are never fabricated. Agreed word-game endings preserve the chosen answer for the saved game.
+
+The Games page places Resume current game before its catalogue. Colour settings now offer twelve named swatches with improved text contrast. Four in a Row uses an audible impact sound and device-local sound deduplication, including moves received from another device using the same account.
+
+A device reports foreground/background state through authenticated, owner-scoped activity requests and a short heartbeat lease. The server skips native Web Push for foreground devices; their open app uses separate in-app activity banners. Inside the current live game, move/challenge banners are suppressed, with a compact turn indicator and move audio instead. Background devices retain native pushes. Profile test notifications also respect foreground state and show an in-app test when open.
+
+## Swipe back
+
+Swipe right from the left edge of a game to return to Games (or History for a saved match). The same edge swipe closes expanded in-game chat without leaving the game. Vertical chat scrolling, short taps, input editing and swipes beginning inside the board stay independent. Explicit back/close buttons remain available.

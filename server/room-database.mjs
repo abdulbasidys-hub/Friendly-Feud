@@ -21,6 +21,7 @@ export async function openRoomDatabase({cloud,directory,projectId,space='spaces/
     const initial=await cloud.doc(space).get(),rows=[];if(initial.exists)rows.push(initial);
     const collections=await Promise.all(['matches','results','messages','questions','reveals','gameSecrets','sealed','requests'].map(name=>cloud.doc(space).collection(name).get()));for(const snapshot of collections)rows.push(...snapshot.docs);
     const replies=await cloud.collectionGroup('replies').get();rows.push(...replies.docs.filter(doc=>doc.ref.path.startsWith(space+'/questions/')));
+    for(const name of ['attempts','timeline']){const nested=await cloud.collectionGroup(name).get();rows.push(...nested.docs.filter(doc=>doc.ref.path.startsWith(space+'/matches/')));}
     sql.exec('BEGIN IMMEDIATE');try{for(const row of rows)upsert.run(row.ref.path,stringify(row.data()),row.updateTime?.toMillis()||Date.now());putMeta.run('clock',String(Date.now()));putMeta.run('initialized','true');sql.exec('COMMIT');}catch(error){sql.exec('ROLLBACK');sql.close();throw error;}
   }
   const watchers=new Set();let queue=Promise.resolve(),syncPromise=null,retryTimer=null,closed=false,lastSyncError=null;

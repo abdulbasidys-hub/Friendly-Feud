@@ -35,7 +35,7 @@ try{
     const anon=await fetch('http://127.0.0.1:3103/api/index?__route=notifications/key');assert.equal(anon.status,401);
     const key=(await api('notifications/key')).body;assert.equal(typeof key.publicKey,'string');assert.equal(key.publicKey.length,87);assert.equal(key.privateKey,undefined);
     const subscription={endpoint:'https://fcm.googleapis.com/fcm/send/isolated-fixture',keys:{p256dh:Buffer.alloc(65,4).toString('base64url'),auth:Buffer.alloc(16,1).toString('base64url')}};
-    await api('notifications/subscribe',{subscription});let docs=await cloud.doc(space).collection('pushSubscriptions').get();assert.equal(docs.size,1);assert.equal(docs.docs[0].data().uid,members[0]);
+    await api('notifications/subscribe',{subscription});await api('notifications/activity',{endpoint:subscription.endpoint,foreground:true});assert.equal((await api('notifications/test',{endpoint:subscription.endpoint})).body.foreground,true);const forbidden=(await api('notifications/activity',{endpoint:subscription.endpoint,foreground:false},1)).body;assert.equal(forbidden.registered,false);await api('call/sendMessage',{text:'Foreground recipient test',requestId:'visible-recipient'},1);let delivery;for(let i=0;i<30;i++){delivery=(await cloud.doc(space+'/notificationEvents/message-visible-recipient').get()).data();if(delivery.status!=='pending')break;await new Promise(resolve=>setTimeout(resolve,20));}assert.equal(delivery.status,'in-app');await api('notifications/activity',{endpoint:subscription.endpoint,foreground:false});let docs=await cloud.doc(space).collection('pushSubscriptions').get();assert.equal(docs.size,1);assert.equal(docs.docs[0].data().uid,members[0]);
     await api('notifications/unsubscribe',{endpoint:subscription.endpoint},1);assert.equal((await cloud.doc(space).collection('pushSubscriptions').get()).size,1);
     await api('notifications/unsubscribe',{endpoint:subscription.endpoint});assert.equal((await cloud.doc(space).collection('pushSubscriptions').get()).size,0);
     const before=(await cloud.doc(space).collection('notificationEvents').get()).size;await api('call/sendMessage',{text:'Vercel isolated test',requestId:'message'});assert.equal((await cloud.doc(space).collection('notificationEvents').get()).size,before);
@@ -55,6 +55,19 @@ try{
     await assert.rejects(api('call/makeMove',{matchId:game.id,moveNumber:game.moveNumber,position:{word:'zzzz'},requestId:'history-incorrect'}));
     const attempts=(await api('data&type=list&path='+space+'/matches/'+game.id+'/attempts')).body;assert(attempts.some(row=>row.word==='cat'&&row.correct));assert(attempts.some(row=>row.word==='zzzz'&&!row.correct));
     const proposal=(await api('call/endMatch',{matchId:game.id,requestId:'history-end'})).body.match;await api('call/respondEndMatch',{matchId:game.id,endRequestId:proposal.endRequestId,accept:true,requestId:'history-end-agree'},1);
+  });
+  await check('saved game pages have complete public move states and reveal finished-word hints without leaking active secrets',async()=>{
+    const games=await cloud.doc(space).collection('matches').where('game','==','tic').get(),tic=games.docs[0];
+    const frames=(await api('data&type=list&path='+space+'/matches/'+tic.id+'/timeline&constraints='+encodeURIComponent(JSON.stringify([{kind:'orderBy',field:'__name__',direction:'asc'}])))).body;
+    assert.equal(frames.length,6);assert.equal(frames[0].frame.board.filter(Boolean).length,0);assert.equal(frames.at(-1).frame.winner,members[0]);assert.equal(frames.at(-1).frame.moveNumber,5);
+    await api('call/makeMove',{matchId:tic.id,moveNumber:4,position:2,requestId:'move4'});
+    assert.equal((await cloud.doc(space).collection('matches').doc(tic.id).collection('timeline').get()).size,6);
+    let word=(await api('call/startMatch',{game:'wordguess',requestId:'replay-word'})).body.match;
+    word=(await api('call/makeMove',{matchId:word.id,moveNumber:0,position:{type:'choose',word:'planet'},requestId:'replay-word-set'})).body.match;
+    const hidden=(await cloud.doc(space).collection('matches').doc(word.id).collection('timeline').get()).docs.map(doc=>doc.data());assert(!JSON.stringify(hidden).toLowerCase().includes('planet'));
+    const proposal=(await api('call/endMatch',{matchId:word.id,requestId:'replay-word-end'})).body.match;
+    word=(await api('call/respondEndMatch',{matchId:word.id,endRequestId:proposal.endRequestId,accept:true,requestId:'replay-word-agree'},1)).body.match;assert.equal(word.state.answer,'PLANET');
+    const completed=(await api('data&type=list&path='+space+'/matches/'+word.id+'/timeline&constraints='+encodeURIComponent(JSON.stringify([{kind:'orderBy',field:'__name__',direction:'asc'}])))).body;assert.equal(completed.at(-1).frame.state.answer,'PLANET');assert.equal(completed.at(-1).frame.status,'abandoned');
   });
   await check('valid codes identify their account and allow many independent devices even after incorrect attempts',async()=>{
     for(let i=0;i<14;i++)await assert.rejects(api('login',{uid:members[1],code:'incorrect-test-code'}));
